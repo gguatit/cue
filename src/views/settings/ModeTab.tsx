@@ -9,7 +9,7 @@ import {
 import { useAnswer } from '../../stores/answer'
 import { CAMOUFLAGE_COMPONENTS } from '../../components/camouflage'
 import alyacIconUrl from '../../assets/alyac-icon.ico'
-import { Button, Group, GroupHeader, Row, Select, Switch } from '../../components/ui'
+import { Button, Group, GroupHeader, Row, Select, Toggle } from '../../components/ui'
 import { blinkAnswer, blinkBrightness, showOverlay } from '../../lib/tauri'
 import { setTrayForMode } from '../../lib/trayDisplay'
 import { t, useT } from '../../i18n'
@@ -112,14 +112,12 @@ export default function ModeTab() {
             ['brightness', t('Screen brightness', '화면 밝기')],
           ] as [DisplayMode, string][]
         ).map(([mode, label]) => (
-          <Row key={mode}>
-            <p className="min-w-0 flex-1 text-[13px] font-medium text-ink">{label}</p>
-            <Switch
-              checked={display[mode]}
-              onChange={(v) => toggle(mode, v)}
-              label={label}
-            />
-          </Row>
+          <Toggle
+            key={mode}
+            checked={display[mode]}
+            onChange={(v) => toggle(mode, v)}
+            label={label}
+          />
         ))}
         {rejected && (
           <p className="px-4 pb-3 text-sm text-warning">
