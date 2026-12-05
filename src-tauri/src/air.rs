@@ -120,10 +120,37 @@ struct AdapterAddress {
     if_type: u32,
     up: bool,
     ip: Ipv4Addr,
+    virtual_adapter: bool,
 }
 
 fn usable_v4(ip: Ipv4Addr) -> bool {
     ip.is_private() && !ip.is_loopback() && !ip.is_unspecified() && !ip.is_link_local()
+}
+
+/// Hyper-V, VMware, WSL and VPN adapters are reported as Ethernet too, but the
+/// phone cannot reach them.
+fn is_virtual_adapter(description: &str, friendly: &str) -> bool {
+    let mut text = String::with_capacity(description.len() + friendly.len() + 1);
+    text.push_str(description);
+    text.push(' ');
+    text.push_str(friendly);
+    let text = text.to_ascii_lowercase();
+    [
+        "hyper-v",
+        "vethernet",
+        "virtual",
+        "vmware",
+        "virtualbox",
+        "wsl",
+        "tap-",
+        "wireguard",
+        "tailscale",
+        "zerotier",
+        "vpn",
+        "wintun",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker))
 }
 
 /// The default-route address can be a VPN or Hyper-V adapter, which the phone
@@ -132,7 +159,11 @@ fn pick_lan(addrs: &[AdapterAddress]) -> Option<Ipv4Addr> {
     addrs
         .iter()
         .filter(|a| {
-            a.up && usable_v4(a.ip) && a.if_type != IF_TYPE_LOOPBACK && a.if_type != IF_TYPE_TUNNEL
+            a.up
+                && !a.virtual_adapter
+                && usable_v4(a.ip)
+                && a.if_type != IF_TYPE_LOOPBACK
+                && a.if_type != IF_TYPE_TUNNEL
         })
         .min_by_key(|a| {
             let rank = if a.if_type == IF_TYPE_WIFI {
@@ -174,6 +205,17 @@ fn adapter_addresses() -> Vec<AdapterAddress> {
             let a = &*adapter;
             let up = a.OperStatus == IfOperStatusUp;
             let if_type = a.IfType;
+            let description = if a.Description.is_null() {
+                String::new()
+            } else {
+                a.Description.to_string().unwrap_or_default()
+            };
+            let friendly = if a.FriendlyName.is_null() {
+                String::new()
+            } else {
+                a.FriendlyName.to_string().unwrap_or_default()
+            };
+            let virtual_adapter = is_virtual_adapter(&description, &friendly);
             let mut unicast = a.FirstUnicastAddress;
             while !unicast.is_null() {
                 let u = &*unicast;
@@ -188,6 +230,7 @@ fn adapter_addresses() -> Vec<AdapterAddress> {
                             if_type,
                             up,
                             ip: Ipv4Addr::from(u32::from_be(sin.sin_addr.S_un.S_addr)),
+                            virtual_adapter,
                         });
                     }
                 }
@@ -281,23 +324,47 @@ mod tests {
 
     #[test]
     fn picks_wifi_or_ethernet_and_skips_vpn_loopback_and_down() {
-        let a = |if_type, up, ip: [u8; 4]| AdapterAddress {
+        let a = |if_type, up, ip: [u8; 4], virtual_adapter| AdapterAddress {
             if_type,
             up,
             ip: Ipv4Addr::from(ip),
+            virtual_adapter,
         };
         let candidates = [
-            a(IF_TYPE_TUNNEL, true, [10, 0, 0, 2]),
-            a(IF_TYPE_ETHERNET, true, [10, 8, 0, 5]),
-            a(IF_TYPE_WIFI, true, [192, 168, 0, 20]),
-            a(IF_TYPE_LOOPBACK, true, [127, 0, 0, 1]),
-            a(IF_TYPE_ETHERNET, false, [192, 168, 0, 99]),
-            a(IF_TYPE_ETHERNET, true, [169, 254, 1, 2]),
-            a(IF_TYPE_ETHERNET, true, [8, 8, 8, 8]),
+            a(IF_TYPE_TUNNEL, true, [10, 0, 0, 2], false),
+            a(IF_TYPE_ETHERNET, true, [172, 16, 0, 1], true),
+            a(IF_TYPE_ETHERNET, true, [10, 8, 0, 5], false),
+            a(IF_TYPE_WIFI, true, [192, 168, 0, 20], false),
+            a(IF_TYPE_LOOPBACK, true, [127, 0, 0, 1], false),
+            a(IF_TYPE_ETHERNET, false, [192, 168, 0, 99], false),
+            a(IF_TYPE_ETHERNET, true, [169, 254, 1, 2], false),
+            a(IF_TYPE_ETHERNET, true, [8, 8, 8, 8], false),
         ];
         assert_eq!(pick_lan(&candidates), Some(Ipv4Addr::new(192, 168, 0, 20)));
+        assert_eq!(
+            pick_lan(&candidates[1..3]),
+            Some(Ipv4Addr::new(10, 8, 0, 5))
+        );
         assert_eq!(pick_lan(&candidates[..1]), None);
         assert_eq!(pick_lan(&[]), None);
+    }
+
+    #[test]
+    fn recognises_virtual_and_vpn_adapters() {
+        assert!(is_virtual_adapter(
+            "Hyper-V Virtual Ethernet Adapter",
+            "vEthernet (Default Switch)"
+        ));
+        assert!(is_virtual_adapter("TAP-Windows Adapter V9", "Ethernet 3"));
+        assert!(is_virtual_adapter("WireGuard Tunnel", "wg0"));
+        assert!(!is_virtual_adapter(
+            "Intel(R) Wi-Fi 6 AX201 160MHz",
+            "Wi-Fi"
+        ));
+        assert!(!is_virtual_adapter(
+            "Realtek PCIe GbE Family Controller",
+            "Ethernet"
+        ));
     }
 
     fn get(port: u16, path: &str) -> String {
