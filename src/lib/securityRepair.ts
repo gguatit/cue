@@ -19,6 +19,12 @@ export interface ProtectionCheck {
 
 export type ProtectionVerdict = 'ready' | 'off' | 'reinstall' | 'elevate' | 'repair'
 
+// Admin mode is what the tasks/marker/service say, not whether this process
+// happens to be elevated (a manual "Run as administrator" is not admin mode).
+export function adminConfigured(status: ProtectionStatus): boolean {
+  return status.adminTasks || status.programMarker || status.serviceInstalled
+}
+
 export function protectionChecks(status: ProtectionStatus): ProtectionCheck[] {
   return [
     { key: 'elevated', ok: status.elevated },
@@ -35,13 +41,7 @@ export function protectionChecks(status: ProtectionStatus): ProtectionCheck[] {
 }
 
 export function protectionVerdict(status: ProtectionStatus): ProtectionVerdict {
-  const adminConfigured =
-    status.elevated ||
-    status.adminTasks ||
-    status.programMarker ||
-    status.serviceInstalled ||
-    status.adminCopy
-  if (!adminConfigured) return 'off'
+  if (!adminConfigured(status)) return 'off'
   if (!status.adminPath && !status.adminCopy) return 'reinstall'
   if (!status.elevated) return 'elevate'
   if (

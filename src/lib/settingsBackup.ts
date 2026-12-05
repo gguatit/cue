@@ -27,7 +27,7 @@ export function parseImport(text: string): Settings {
     throw new Error('invalid')
   }
   const record = parsed as Record<string, unknown>
-  if (record.app !== undefined && record.app !== BACKUP_APP) throw new Error('invalid')
+  if (record.app !== BACKUP_APP) throw new Error('invalid')
   if (record.version !== undefined && record.version !== BACKUP_VERSION) throw new Error('invalid')
   const raw =
     record.settings && typeof record.settings === 'object' && !Array.isArray(record.settings)
