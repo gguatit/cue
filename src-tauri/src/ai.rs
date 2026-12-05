@@ -110,6 +110,13 @@ fn strip_html_tags(s: &str) -> String {
     out
 }
 
+const STRIP_TAGS: [&str; 17] = [
+    "a", "b", "br", "code", "div", "em", "font", "i", "mark", "p", "s", "small", "span", "strong",
+    "sub", "sup", "u",
+];
+
+/// Only a known tag name is stripped. Treating every `<word ... >` as a tag
+/// removed real answers such as `Vec<String>` or `a<b and c>d`.
 fn tag_end(chars: &[char], start: usize) -> Option<usize> {
     let mut i = start + 1;
     if chars.get(i) == Some(&'/') {
@@ -118,15 +125,44 @@ fn tag_end(chars: &[char], start: usize) -> Option<usize> {
     if !chars.get(i)?.is_ascii_alphabetic() {
         return None;
     }
-    i += 1;
-    while let Some(&c) = chars.get(i) {
-        if c == '>' {
+    let name_start = i;
+    while chars.get(i).is_some_and(|c| c.is_ascii_alphanumeric()) {
+        i += 1;
+    }
+    let name: String = chars[name_start..i].iter().collect::<String>().to_ascii_lowercase();
+    if !STRIP_TAGS.contains(&name.as_str()) {
+        return None;
+    }
+    if chars.get(i) == Some(&'>') {
+        return Some(i);
+    }
+    if chars.get(i) == Some(&'/') {
+        return (chars.get(i + 1) == Some(&'>')).then_some(i + 1);
+    }
+    if chars.get(i).is_some_and(|c| c.is_whitespace()) {
+        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+            i += 1;
+        }
+        if chars.get(i) == Some(&'>') {
             return Some(i);
         }
-        if c == '<' {
-            return None;
+        if chars.get(i) == Some(&'/') && chars.get(i + 1) == Some(&'>') {
+            return Some(i + 1);
         }
-        i += 1;
+        // `<b and c>` is a comparison, not a tag: real attributes carry `=`.
+        let mut has_value = false;
+        while let Some(&c) = chars.get(i) {
+            if c == '>' {
+                return has_value.then_some(i);
+            }
+            if c == '<' {
+                return None;
+            }
+            if c == '=' {
+                has_value = true;
+            }
+            i += 1;
+        }
     }
     None
 }
@@ -1095,7 +1131,7 @@ async fn pause(ms: u64) {
 
 fn error_code(status: u16, body: &str) -> &'static str {
     if (300..=399).contains(&status) {
-        return "config";
+        return "redirect";
     }
     let b = body.to_ascii_lowercase();
     if b.contains("freetiererror") {
@@ -1921,6 +1957,16 @@ mod tests {
     }
 
     #[test]
+    fn sanitize_keeps_generics_and_unspaced_comparisons() {
+        assert_eq!(
+            sanitize_text("Use Vec<String> and Rc<T> here."),
+            "Use Vec<String> and Rc<T> here."
+        );
+        assert_eq!(sanitize_text("a<b and c>d"), "a<b and c>d");
+        assert_eq!(sanitize_text("<span>B</span>"), "B");
+    }
+
+    #[test]
     fn paraphrase_prompt_carries_the_answer_once() {
         let p = paraphrase_prompt("answer text");
         assert!(p.contains("Rewrite"));
@@ -1989,9 +2035,9 @@ mod tests {
     }
 
     #[test]
-    fn redirect_status_is_a_config_error() {
-        assert_eq!(error_code(302, ""), "config");
-        assert_eq!(error_code(307, ""), "config");
+    fn redirect_status_has_its_own_code() {
+        assert_eq!(error_code(302, ""), "redirect");
+        assert_eq!(error_code(307, ""), "redirect");
     }
 
     #[test]

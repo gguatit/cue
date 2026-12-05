@@ -23,6 +23,7 @@ export const ERRORS: Record<string, [string, string]> = {
   model_unavailable: ['The provider reports this model endpoint is unavailable. Try another model', '공급자가 이 모델 엔드포인트를 사용할 수 없다고 응답했습니다. 다른 모델을 선택하세요'],
   model_session: ['OpenCode Go session header is missing. Restart Cue and try again', 'OpenCode Go 세션 헤더가 없습니다. Cue를 다시 시작한 뒤 시도하세요'],
   network: ['Cannot reach the server. Check your network', '연결할 수 없습니다. 네트워크를 확인하세요'],
+  redirect: ['The endpoint redirects. Use the final URL', '주소가 리디렉션됩니다. 최종 URL을 사용하세요'],
   parse: ['Could not parse the AI response', 'AI 응답 형식을 해석하지 못했습니다'],
   vision: ['The model may not support vision. Choose a vision-capable model', '모델이 비전을 지원하지 않을 수 있습니다. 비전 지원 모델을 선택하세요'],
   empty: ['No multiple-choice answer found. Point at a question and try again', '객관식 답을 찾지 못했습니다. 문제를 가리키고 다시 시도하세요'],

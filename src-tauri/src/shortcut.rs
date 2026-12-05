@@ -433,11 +433,16 @@ fn spawn_precapture() {
         return;
     }
     std::thread::spawn(|| loop {
-        std::thread::sleep(std::time::Duration::from_millis(100));
         let Some(ctx) = CTX.get() else {
+            std::thread::sleep(std::time::Duration::from_millis(1000));
             continue;
         };
-        if ctx.gesture_test.load(Ordering::Relaxed) {
+        let predictive = ctx.predictive.load(Ordering::Relaxed);
+        // Do not wake ten times a second for a feature that is off.
+        std::thread::sleep(std::time::Duration::from_millis(if predictive { 100 } else {
+            1000
+        }));
+        if !predictive || ctx.gesture_test.load(Ordering::Relaxed) {
             continue;
         }
         let now = ctx.started.elapsed().as_millis() as u64;
@@ -445,15 +450,13 @@ fn spawn_precapture() {
         if last_move == 0 {
             continue;
         }
-        if ctx.predictive.load(Ordering::Relaxed) {
-            let last_precapture = ctx.last_precapture_ms.load(Ordering::Relaxed);
-            if now.saturating_sub(last_move) >= 400
-                && last_move > last_precapture
-                && now.saturating_sub(last_precapture) >= 1500
-            {
-                ctx.last_precapture_ms.store(now, Ordering::Relaxed);
-                crate::commands::warm_capture(&ctx.app);
-            }
+        let last_precapture = ctx.last_precapture_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(last_move) >= 400
+            && last_move > last_precapture
+            && now.saturating_sub(last_precapture) >= 1500
+        {
+            ctx.last_precapture_ms.store(now, Ordering::Relaxed);
+            crate::commands::warm_capture(&ctx.app);
         }
     });
 }

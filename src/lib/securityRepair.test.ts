@@ -27,6 +27,24 @@ describe('protection diagnostics', () => {
     expect(protectionChecks(status).find((check) => check.key === 'adminPath')?.ok).toBe(true)
   })
 
+  it('reports a normal install with the protected copy but no admin mode as off', () => {
+    const off = {
+      ...status,
+      elevated: false,
+      adminPath: true,
+      adminCopy: true,
+      programDirLocked: true,
+      guardRunning: false,
+      adminTasks: false,
+      guardTasks: false,
+      programMarker: false,
+      adminPrepareFailed: false,
+      serviceInstalled: false,
+      serviceRunning: false,
+    }
+    expect(protectionVerdict(off)).toBe('off')
+  })
+
   it('reports a normal install with protection disabled as off', () => {
     const off = {
       ...status,

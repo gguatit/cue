@@ -137,7 +137,8 @@ export function historyAfterAdd(
   const sorted = [entry, ...history].sort((a, b) => b.ts - a.ts)
   const pinned = sorted.filter((h) => h.pinned)
   const unpinned = sorted.filter((h) => !h.pinned)
-  const keptPinned = pinned.slice(0, MAX_HISTORY)
+  // Keep room for the newest row: ten pinned rows must not drop a new answer.
+  const keptPinned = pinned.slice(0, unpinned.length ? MAX_HISTORY - 1 : MAX_HISTORY)
   const keptUnpinned = unpinned.slice(0, Math.max(0, MAX_HISTORY - keptPinned.length))
   return [...keptPinned, ...keptUnpinned].sort((a, b) => b.ts - a.ts)
 }
@@ -511,7 +512,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       const myRun = ++runSeq
       const my = ++seq
       set({ running: true, mode: { kind: 'loading' } })
-      const { provider, answer, privacy, display: displaySettings } = useSettings.getState()
+      const { provider, answer, privacy, stealth, display: displaySettings } = useSettings.getState()
       const freeMode = mode === 'free'
       const textMode = freeMode || provider.answerType === 'text'
       const requestProvider = provider.preset
@@ -594,6 +595,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
             displaySettings.textPosition,
             exp.enabled && exp.highlight,
             exp.enabled && exp.predictive,
+            stealth.meetingSafe ? stealth.meetingPolicy : '',
           )
         }
         if (seq !== my) return

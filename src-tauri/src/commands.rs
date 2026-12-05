@@ -134,6 +134,34 @@ fn verify_provider<'a>(
     }
 }
 
+type ChoiceResult = Result<(Vec<String>, Option<crate::ai::Usage>), String>;
+
+/// Shared by the highlight and normal multiple-choice paths so the verification
+/// fields and usage totals cannot drift apart.
+fn consensus_choice(
+    primary: ChoiceResult,
+    secondary: ChoiceResult,
+) -> Result<(Vec<String>, Option<crate::ai::Usage>, Verification), String> {
+    let usage = crate::ai::merge_usage(
+        primary.as_ref().ok().and_then(|(_, usage)| *usage),
+        secondary.as_ref().ok().and_then(|(_, usage)| *usage),
+    );
+    let consensus = crate::ai::merge_consensus(
+        primary.map(|(answers, _)| answers),
+        secondary.map(|(answers, _)| answers),
+    )?;
+    Ok((
+        consensus.answers,
+        usage,
+        Verification {
+            matched: consensus.matched,
+            candidates_matched: consensus.candidates_matched,
+            secondary: consensus.secondary,
+            error: consensus.error,
+        },
+    ))
+}
+
 async fn answers_with_fallback(
     client: &reqwest::Client,
     provider: &crate::ai::Provider<'_>,
@@ -286,17 +314,24 @@ async fn streamed_text(
     language: &str,
     level: &str,
     text_position: &str,
+    meeting_policy: &str,
 ) -> Result<(String, Option<crate::ai::Usage>, bool), String> {
     let mut stream_id: Option<u64> = None;
     let mut start_failed = false;
+    let mut meeting_stopped = false;
     let mut last_emit = std::time::Instant::now();
     let mut sink = |text: &str| {
-        if text.is_empty() {
+        if text.is_empty() || meeting_stopped {
             return;
         }
         match stream_id {
             None => {
                 if start_failed {
+                    return;
+                }
+                if meeting_now(meeting_policy) {
+                    meeting_stopped = true;
+                    hide_overlay_now(app, state);
                     return;
                 }
                 match show_overlay_stream_start(app, state, text, text_position) {
@@ -309,6 +344,11 @@ async fn streamed_text(
             }
             Some(id) => {
                 if last_emit.elapsed() >= std::time::Duration::from_millis(80) {
+                    if meeting_now(meeting_policy) {
+                        meeting_stopped = true;
+                        hide_overlay_now(app, state);
+                        return;
+                    }
                     let _ = emit_overlay_stream(app, state, text, id, false, text_position);
                     last_emit = std::time::Instant::now();
                 }
@@ -463,6 +503,7 @@ pub async fn capture_and_answer(
     text_position: String,
     highlight: Option<bool>,
     predictive: Option<bool>,
+    meeting_policy: String,
 ) -> Result<AnswerPayload, String> {
     let highlight = highlight.unwrap_or(false);
     let predictive = predictive.unwrap_or(false);
@@ -542,6 +583,7 @@ pub async fn capture_and_answer(
                 &language,
                 &level,
                 &text_position,
+                &meeting_policy,
             )
             .await
             {
@@ -612,26 +654,18 @@ pub async fn capture_and_answer(
                         cap.img_h,
                     )
                     .await;
-                    let secondary_usage = secondary.as_ref().ok().and_then(|(_, usage)| *usage);
-                    let consensus = match crate::ai::merge_consensus(
-                        Ok(answers),
-                        secondary.map(|(answers, _)| answers),
-                    ) {
-                        Ok(consensus) => consensus,
-                        Err(error) if error == "empty" => {
-                            return Ok(AnswerPayload::None { reason: error })
-                        }
-                        Err(error) => return Err(error),
-                    };
+                    let (answers, usage, verification) =
+                        match consensus_choice(Ok((answers, usage)), secondary) {
+                            Ok(value) => value,
+                            Err(error) if error == "empty" => {
+                                return Ok(AnswerPayload::None { reason: error })
+                            }
+                            Err(error) => return Err(error),
+                        };
                     return Ok(AnswerPayload::Choice {
-                        answers: consensus.answers,
-                        verification: Some(Verification {
-                            matched: consensus.matched,
-                            candidates_matched: consensus.candidates_matched,
-                            secondary: consensus.secondary,
-                            error: consensus.error,
-                        }),
-                        usage: crate::ai::merge_usage(usage, secondary_usage),
+                        answers,
+                        verification: Some(verification),
+                        usage,
                         highlight: box_,
                     });
                 }
@@ -666,28 +700,17 @@ pub async fn capture_and_answer(
                         cap.img_h,
                     ),
                 );
-                let usage = crate::ai::merge_usage(
-                    primary.as_ref().ok().and_then(|(_, usage)| *usage),
-                    secondary.as_ref().ok().and_then(|(_, usage)| *usage),
-                );
-                let consensus = match crate::ai::merge_consensus(
-                    primary.map(|(answers, _)| answers),
-                    secondary.map(|(answers, _)| answers),
-                ) {
-                    Ok(consensus) => consensus,
-                    Err(error) if error == "empty" => {
-                        return Ok(AnswerPayload::None { reason: error })
-                    }
-                    Err(error) => return Err(error),
-                };
+                let (answers, usage, verification) =
+                    match consensus_choice(primary, secondary) {
+                        Ok(value) => value,
+                        Err(error) if error == "empty" => {
+                            return Ok(AnswerPayload::None { reason: error })
+                        }
+                        Err(error) => return Err(error),
+                    };
                 return Ok(AnswerPayload::Choice {
-                    answers: consensus.answers,
-                    verification: Some(Verification {
-                        matched: consensus.matched,
-                        candidates_matched: consensus.candidates_matched,
-                        secondary: consensus.secondary,
-                        error: consensus.error,
-                    }),
+                    answers,
+                    verification: Some(verification),
                     usage,
                     highlight: None,
                 });
@@ -729,6 +752,7 @@ pub async fn capture_and_answer(
                     &language,
                     &level,
                     &text_position,
+                    &meeting_policy,
                 )
                 .await
                 {
@@ -818,6 +842,10 @@ fn start_hide_timer(app: tauri::AppHandle, duration_ms: u64, gen: u64) {
             }
         }
     });
+}
+
+fn meeting_now(policy: &str) -> bool {
+    !policy.is_empty() && crate::meeting::meeting_active(policy)
 }
 
 fn hide_overlay_now(app: &tauri::AppHandle, state: &AppState) {
@@ -1744,6 +1772,14 @@ pub fn take_repair_pending() -> bool {
 pub fn set_admin_mode(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|_| "admin".to_string())?;
     if !enabled {
+        // A manual "Run as administrator" is not admin mode: do not delete the
+        // survival-guard tasks when nothing was ever configured.
+        if !crate::elevation::program_marker_exists()
+            && !crate::elevation::service_installed()
+            && !crate::elevation::task_exists(crate::elevation::ELEVATED_TASK)
+        {
+            return Ok(());
+        }
         if crate::elevation::is_elevated() {
             crate::guard::teardown()?;
             return Ok(());
@@ -2067,6 +2103,37 @@ mod tests {
             assert!(flag.load(Ordering::SeqCst));
         }
         assert!(!flag.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn consensus_choice_merges_usage_and_reports_mismatch() {
+        let (answers, usage, verification) = consensus_choice(
+            Ok((
+                vec!["B".to_string()],
+                crate::ai::Usage::new(Some(10), Some(5), None),
+            )),
+            Ok((
+                vec!["C".to_string()],
+                crate::ai::Usage::new(Some(2), Some(1), None),
+            )),
+        )
+        .unwrap();
+        assert_eq!(answers, vec!["B".to_string()]);
+        assert_eq!(usage.and_then(|usage| usage.total), Some(18));
+        assert!(!verification.matched);
+        assert_eq!(verification.secondary, vec!["C".to_string()]);
+
+        let (_, _, one_error) = consensus_choice(
+            Ok((vec!["B".to_string()], None)),
+            Err("network".to_string()),
+        )
+        .unwrap();
+        assert_eq!(one_error.error.as_deref(), Some("network"));
+
+        assert_eq!(
+            consensus_choice(Err("empty".to_string()), Err("network".to_string())).unwrap_err(),
+            "empty"
+        );
     }
 
     #[test]
