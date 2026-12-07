@@ -5,7 +5,7 @@ import UpdateConfirmDialog from '../../components/UpdateConfirmDialog'
 import { Presence } from '../../components/Presence'
 import { fade } from '../../lib/motion'
 import { useT, errorMessage } from '../../i18n'
-import { cleanupUpdateFiles, openExternal } from '../../lib/tauri'
+import { cleanupUpdateFiles, openExternal, preflightUpdate } from '../../lib/tauri'
 import { formatBytes } from '../../lib/updates'
 import { useSettings } from '../../stores/settings'
 import { useUpdates } from '../../stores/updates'
@@ -24,11 +24,42 @@ export default function AboutTab() {
   const check = useUpdates((s) => s.check)
   const install = useUpdates((s) => s.install)
   const [confirming, setConfirming] = useState(false)
+  const [preflightBusy, setPreflightBusy] = useState(false)
+  const [preflightMessage, setPreflightMessage] = useState('')
   const [cleaning, setCleaning] = useState(false)
   const [cleanupResult, setCleanupResult] = useState<{ removed: number; bytes: number } | null>(
     null,
   )
   const [cleanupError, setCleanupError] = useState('')
+
+  const startInstall = async () => {
+    setPreflightMessage('')
+    setPreflightBusy(true)
+    try {
+      const pre = await preflightUpdate()
+      if (!pre.available) {
+        setPreflightMessage(
+          t('No update is available now. Check again.', '지금은 설치할 업데이트가 없습니다. 다시 확인하세요.'),
+        )
+        return
+      }
+      if (!pre.enough) {
+        setPreflightMessage(
+          t(
+            `Not enough free space: ${formatBytes(pre.freeBytes ?? 0)} free, ${formatBytes(pre.requiredBytes)} needed.`,
+            `공간이 부족합니다: ${formatBytes(pre.freeBytes ?? 0)} 남음, ${formatBytes(pre.requiredBytes)} 필요.`,
+          ),
+        )
+        return
+      }
+      setConfirming(true)
+    } catch {
+      // The installer checks again; a failed preflight must not block it.
+      setConfirming(true)
+    } finally {
+      setPreflightBusy(false)
+    }
+  }
 
   const cleanUpdateFiles = async () => {
     setCleaning(true)
@@ -116,11 +147,18 @@ export default function AboutTab() {
             <Button
               className="mt-2"
               variant="primary"
-              disabled={installing}
-              onClick={() => setConfirming(true)}
+              disabled={installing || preflightBusy}
+              onClick={() => void startInstall()}
             >
-              {installing ? t('Installing…', '설치 중…') : t('Install update', '업데이트 설치')}
+              {installing
+                ? t('Installing…', '설치 중…')
+                : preflightBusy
+                  ? t('Checking space…', '공간 확인 중…')
+                  : t('Install update', '업데이트 설치')}
             </Button>
+            <Presence show={Boolean(preflightMessage)} className="mt-2 text-xs text-warning">
+              {preflightMessage}
+            </Presence>
             {installing && (
               <div className="mt-3">
                 <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">

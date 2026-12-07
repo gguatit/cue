@@ -182,6 +182,7 @@ export const captureAndAnswer = (
   textPosition: OverlayPosition = 'bottom-right',
   highlight = false,
   predictive = false,
+  meetingPolicy = '',
 ) =>
   invoke<CaptureResult>('capture_and_answer', {
     preset,
@@ -203,6 +204,7 @@ export const captureAndAnswer = (
     textPosition,
     highlight,
     predictive,
+    meetingPolicy,
   })
 export const showOverlay = (
   answer: string,

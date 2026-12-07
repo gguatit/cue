@@ -38,13 +38,14 @@ describe('settings backup', () => {
   })
 
   it('repairs an all-off display in an imported backup', () => {
-    const merged = parseImport(JSON.stringify({ display: { tray: false, overlay: false } }))
+    const merged = parseImport(
+      JSON.stringify({ app: 'cue', version: 1, settings: { display: { tray: false, overlay: false } } }),
+    )
     expect(merged.display.tray).toBe(true)
   })
 
-  it('accepts a bare settings object', () => {
-    const merged = parseImport(JSON.stringify({ language: 'ko' }))
-    expect(merged.language).toBe('ko')
+  it('rejects a JSON file that is not a Cue backup', () => {
+    expect(() => parseImport(JSON.stringify({ language: 'ko' }))).toThrow()
   })
 
   it('rejects invalid JSON and non-object payloads', () => {
@@ -59,8 +60,10 @@ describe('settings backup', () => {
     expect(() => parseImport(JSON.stringify({ app: 'cue', version: 99, settings: {} }))).toThrow()
   })
 
-  it('sanitizes a bare settings object', () => {
-    const parsed = parseImport(JSON.stringify({ apiKey: 'x', display: { badgeMs: 999999 } }))
+  it('sanitizes an imported settings object', () => {
+    const parsed = parseImport(
+      JSON.stringify({ app: 'cue', version: 1, settings: { apiKey: 'x', display: { badgeMs: 999999 } } }),
+    )
     expect('apiKey' in parsed).toBe(false)
     expect(parsed.display.badgeMs).toBe(15000)
   })

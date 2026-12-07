@@ -29,6 +29,7 @@ import {
   setProtectionStatusCache,
 } from '../../lib/protectionStatusCache'
 import {
+  adminConfigured,
   protectionChecks,
   protectionVerdict,
   runProtectionRepair,
@@ -150,7 +151,8 @@ export default function SecurityTab() {
       setProtection(s)
       setLastChecked(Date.now())
       setProtectionStatusCache(s)
-      if (s.elevated !== useSettings.getState().stealth.admin) setStealth({ admin: s.elevated })
+      const admin = adminConfigured(s)
+      if (admin !== useSettings.getState().stealth.admin) setStealth({ admin })
     } catch {
       clearProtectionStatusCache()
       setProtection(null)
@@ -627,10 +629,14 @@ export default function SecurityTab() {
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
-          {(verdict === 'elevate' ||
-            (verdict === 'off' && (protection?.adminPath || protection?.adminCopy))) && (
+          {verdict === 'elevate' && (
             <Button onClick={() => void toggleAdmin(true)}>
               {t('Repair with administrator rights', '관리자 권한으로 복구')}
+            </Button>
+          )}
+          {verdict === 'off' && (protection?.adminPath || protection?.adminCopy) && (
+            <Button onClick={() => void toggleAdmin(true)}>
+              {t('Enable maximum protection', '최대 보호 켜기')}
             </Button>
           )}
           {verdict === 'repair' && (

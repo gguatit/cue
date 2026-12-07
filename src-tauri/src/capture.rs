@@ -94,7 +94,6 @@ pub fn encode_capture_crop(
         h: h as i32,
     };
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("capture")?;
-    let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
     let max_edge = w.max(h) as f64;
     let scale = if max_edge > MAX_EDGE { MAX_EDGE / max_edge } else { 1.0 };
     let (iw, ih) = if scale < 1.0 {
@@ -105,11 +104,14 @@ pub fn encode_capture_crop(
     } else {
         (w, h)
     };
-    let rgb = if scale < 1.0 {
-        image::imageops::resize(&rgb, iw, ih, image::imageops::FilterType::CatmullRom)
+    // Resize before dropping alpha so an 8K capture never holds a full-size RGB
+    // copy as well as the RGBA one.
+    let img = if scale < 1.0 {
+        image::imageops::resize(&img, iw, ih, image::imageops::FilterType::CatmullRom)
     } else {
-        rgb
+        img
     };
+    let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
     let mut jpeg: Vec<u8> = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80)
         .encode_image(&rgb)

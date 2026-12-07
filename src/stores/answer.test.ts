@@ -116,6 +116,7 @@ describe('answer store', () => {
       'bottom-right',
       false,
       false,
+      'both',
     )
     expect(useAnswer.getState().mode).toEqual({ kind: 'answer', answers: ['C'] })
   })
@@ -148,6 +149,7 @@ describe('answer store', () => {
       'bottom-right',
       false,
       false,
+      'both',
     )
   })
 
@@ -357,6 +359,7 @@ describe('answer store', () => {
       'bottom-right',
       false,
       false,
+      'both',
     )
     expect(useAnswer.getState().mode).toEqual({ kind: 'text', text: '광합성입니다.' })
     expect(setTrayLoading).toHaveBeenCalled()
@@ -893,6 +896,7 @@ describe('answer store', () => {
       'bottom-right',
       false,
       false,
+      'both',
     )
     expect(showOverlay).toHaveBeenCalledWith('Explanation', 'text', 12000, undefined, 'bottom-right')
     expect(useAnswer.getState().history[0]).toMatchObject({ answers: [], text: 'Explanation' })
@@ -956,7 +960,7 @@ describe('answer store', () => {
     await useAnswer.getState().run(false)
 
     const args = vi.mocked(captureAndAnswer).mock.calls.at(-1)
-    expect(args?.slice(-2)).toEqual([true, false])
+    expect(args?.slice(-3, -1)).toEqual([true, false])
     expect(showOverlay).toHaveBeenCalledWith(
       'B',
       'badge',
@@ -976,6 +980,19 @@ describe('practical history tools', () => {
     const result = historyAfterAdd(many, pinned)
     expect(result).toHaveLength(10)
     expect(result).toContainEqual(pinned)
+  })
+
+  it('keeps the newest answer when all ten rows are pinned', () => {
+    const pinned = Array.from({ length: 10 }, (_, i) => ({
+      ts: 10 + i,
+      answers: [String(i)],
+      pinned: true,
+    }))
+    const fresh = { ts: 99, answers: ['new'] }
+    const result = historyAfterAdd(pinned, fresh)
+    expect(result).toHaveLength(10)
+    expect(result[0]).toEqual(fresh)
+    expect(result.filter((h) => h.pinned)).toHaveLength(9)
   })
 
   it('copies, removes, and toggles a history row', async () => {

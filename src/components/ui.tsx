@@ -84,37 +84,6 @@ export function Row({
   return <div className={classes}>{children}</div>
 }
 
-export function Switch({
-  checked,
-  onChange,
-  label,
-  disabled = false,
-}: {
-  checked: boolean
-  onChange: (v: boolean) => void
-  label: string
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => !disabled && onChange(!checked)}
-      className="flex h-[26px] w-[44px] shrink-0 items-center rounded-full border border-separator/70 p-[3px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
-      style={{ backgroundColor: checked ? 'var(--color-accent)' : 'var(--color-surface-3)' }}
-    >
-      <motion.span
-        animate={{ x: checked ? 16 : 0 }}
-        transition={micro}
-        className="h-5 w-5 rounded-full bg-white shadow-sm ring-1 ring-black/5"
-      />
-    </button>
-  )
-}
-
 export function SegmentedControl<T extends string>({
   value,
   options,

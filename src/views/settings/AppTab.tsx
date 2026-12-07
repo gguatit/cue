@@ -90,6 +90,10 @@ export default function AppTab() {
         failures.add(code)
       }
     }
+    // Persist the intent first so a failed registration cannot leave the app
+    // showing old settings while Windows uses new ones. Startup re-applies.
+    useSettings.setState(next)
+    void applyTrayMenuLabels()
     await attempt(
       () => setShortcut(next.shortcut.accelerator, next.shortcut.click, next.shortcut.button),
       'shortcut',
@@ -106,8 +110,6 @@ export default function AppTab() {
       failures.forEach(logError)
       return false
     }
-    useSettings.setState(next)
-    void applyTrayMenuLabels()
     return true
   }
 
@@ -144,7 +146,7 @@ export default function AppTab() {
       setBackupMessage(
         applied
           ? t('Settings imported.', '설정을 가져왔습니다.')
-          : t('Could not apply settings. Check the active shortcuts and protection settings.', '설정을 적용하지 못했습니다. 단축키와 보호 설정을 확인하세요.'),
+          : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
       )
     } catch {
       setBackupMessage(t('This file is not a valid Cue settings backup.', '올바른 Cue 설정 백업 파일이 아닙니다.'))
@@ -159,7 +161,7 @@ export default function AppTab() {
     setBackupMessage(
       applied
         ? t('Settings imported.', '설정을 가져왔습니다.')
-        : t('Could not apply settings. Check the active shortcuts and protection settings.', '설정을 적용하지 못했습니다. 단축키와 보호 설정을 확인하세요.'),
+        : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
     )
   }
 
@@ -179,7 +181,7 @@ export default function AppTab() {
     setBackupMessage(
       applied
         ? t('Profile applied.', '프로필을 적용했습니다.')
-        : t('Could not apply settings. Check the active shortcuts and protection settings.', '설정을 적용하지 못했습니다. 단축키와 보호 설정을 확인하세요.'),
+        : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
     )
   }
 

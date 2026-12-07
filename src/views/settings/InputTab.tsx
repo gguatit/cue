@@ -136,8 +136,8 @@ export default function InputTab() {
           <ShortcutRecorder panic />
           <p className="mt-2 text-xs text-ink-3">
             {t(
-              'Clears the answer, history and error log, then hides the Cue window.',
-              '답변·기록·오류 로그를 지우고 Cue 창을 숨깁니다.',
+              'Clears the answer, history, error log and clipboard, then hides the Cue window.',
+              '답변·기록·오류 로그와 클립보드를 지우고 Cue 창을 숨깁니다.',
             )}
           </p>
         </div>

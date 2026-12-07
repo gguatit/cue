@@ -23,7 +23,7 @@ pub fn status_code(status: u16) -> &'static str {
         400 | 422 => "http_400",
         401 | 403 => "http_401",
         402 => "model_unavailable",
-        300..=399 => "config",
+        300..=399 => "redirect",
         404 => "http_404",
         429 => "http_429",
         _ => "http_5xx",
@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(status_code(400), "http_400");
         assert_eq!(status_code(402), "model_unavailable");
         assert_eq!(status_code(429), "http_429");
-        assert_eq!(status_code(302), "config");
+        assert_eq!(status_code(302), "redirect");
     }
 
     #[test]
