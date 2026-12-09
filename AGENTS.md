@@ -95,13 +95,13 @@ Windows 10/11 x64 전용 시험 보조 데스크톱 앱. React 19 + Vite + Tailw
 
 - **설치·제거는 사용자가 직접 한다.** 빌드한 설치 파일 경로만 알려주고, 에이전트가 실행해서 설치/업그레이드/삭제하지 않는다. `uninstall.exe`, `Cue_*_x64-setup.exe`, `taskkill`, `sc`, `schtasks`로 앱 상태를 바꾸지 않는다.
 - 버전은 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`(+ lockfile)을 함께 올리고 `docs/CHANGELOG.md`를 갱신한다. 현재 버전: **1.0.1**.
-- 릴리즈 전 `scripts/release-check.ps1`로 버전 파일·CHANGELOG·artifacts·latest.json·해시·서명 일치를 검사한다.
+- 릴리즈 전 `scripts/release-check.ps1 -Remote`로 버전 파일·CHANGELOG·artifacts·latest.json·해시·서명과 GitHub 업로드본을 검사한다.
 - **릴리스 주기**: 버그 하나를 고칠 때마다 릴리즈하지 않는다. 변경을 모아 두고 다음 중 하나를 채우면 릴리즈한다: P1 버그 2개 이상, P2 버그 5개 이상, 사용자 체감 기능 1개와 그 테스트·문서, 또는 2주 이상 누적. 보안 취약점·데이터 손실·앱 실행 불가 버그는 즉시 패치 릴리즈한다. 패치 릴리즈는 모아 둔 버그/보안 수정, 마이너는 기능, 메이저는 호환성 파괴 변경에 쓴다.
 - 릴리스는 GitHub Actions 없이 수동으로 진행한다.
   1. `npm run check`, `npm test`, Rust 변경 시 `cargo test`.
   2. 서명 키 환경 변수를 설정하고 `npm run tauri build`.
   3. `artifacts/`에 설치 파일과 `cue.exe`를 복사하고 `SHA256.txt`를 갱신.
-  4. `scripts/latest-json.ps1 -Version X.Y.Z -Setup <setup> -Signature <sig>`로 BOM 없는 `latest.json`을 생성한다. 스크립트가 `windows-x86_64.signature`와 GitHub release URL을 채운다.
+  4. `scripts/latest-json.ps1 -Version X.Y.Z -Setup <setup> -Signature <sig> -NotesFile <utf8-notes>`로 BOM 없는 `latest.json`을 생성한다. 스크립트가 `windows-x86_64.signature`와 GitHub release URL을 채운다.
   5. `gh release create vX.Y.Z --draft ...`로 setup, `.sig`, `latest.json`, `SHA256.txt`, `cue.exe`를 업로드한 뒤 `gh release edit vX.Y.Z --draft=false --latest`로 게시.
   6. `https://github.com/gguatit/cue/releases/latest/download/latest.json`이 200이고 version이 맞는지, UTF-8 BOM이 없는지 확인.
 - 서명 키는 `%USERPROFILE%\.tauri\cue\cue.key`와 비밀번호 관리자에만 보관한다. 키를 분실하거나 교체하면 기존 사용자는 수동 설치해야 한다.

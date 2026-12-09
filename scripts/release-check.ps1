@@ -1,6 +1,7 @@
 param(
   [string]$Version = '',
-  [string]$Root = ''
+  [string]$Root = '',
+  [switch]$Remote
 )
 
 $ErrorActionPreference = 'Stop'
@@ -173,6 +174,67 @@ if (-not (Test-Path -LiteralPath $artifactsPath)) {
       Fail-Check "cue.exe version is '$fileVersion', expected '$expected'"
     } elseif ($fileVersion) {
       Ok-Check "cue.exe version = $fileVersion"
+    }
+  }
+}
+
+if ($Remote) {
+  $remoteUrl = 'https://github.com/gguatit/cue/releases/latest/download/latest.json'
+  $remoteSetupName = "Cue_$($expected)_x64-setup.exe"
+  $tempJson = Join-Path ([IO.Path]::GetTempPath()) ("cue-latest-" + [guid]::NewGuid().ToString('N') + '.json')
+  try {
+    & curl.exe -L --silent --show-error --max-time 60 --header 'Cache-Control: no-cache' --header 'Pragma: no-cache' -o $tempJson $remoteUrl
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tempJson)) {
+      Fail-Check "Could not download remote latest.json (curl exit $LASTEXITCODE)"
+    } else {
+      $remoteBytes = [IO.File]::ReadAllBytes($tempJson)
+      $remoteBom = $remoteBytes.Length -ge 3 -and $remoteBytes[0] -eq 0xEF -and $remoteBytes[1] -eq 0xBB -and $remoteBytes[2] -eq 0xBF
+      if ($remoteBom) {
+        Fail-Check 'Remote latest.json contains a UTF-8 BOM'
+      } else {
+        Ok-Check 'Remote latest.json has no UTF-8 BOM'
+      }
+
+      $remoteLatest = ([Text.Encoding]::UTF8.GetString($remoteBytes)) | ConvertFrom-Json
+      Expect-Version 'remote latest.json' ([string]$remoteLatest.version) $expected
+
+      $remotePlatform = $remoteLatest.platforms.'windows-x86_64'
+      if ($null -eq $remotePlatform) {
+        Fail-Check 'Remote latest.json has no windows-x86_64 platform'
+      } else {
+        $expectedUrl = "https://github.com/gguatit/cue/releases/download/v$($expected)/$($remoteSetupName)"
+        if ([string]$remotePlatform.url -eq $expectedUrl) {
+          Ok-Check 'Remote setup URL is current'
+        } else {
+          Fail-Check "Remote setup URL is '$($remotePlatform.url)'"
+        }
+
+        $sigPath = Join-Path $Root "src-tauri\target\release\bundle\nsis\$($remoteSetupName).sig"
+        if (-not (Test-Path -LiteralPath $sigPath)) {
+          Fail-Check "Missing local updater signature: $sigPath"
+        } else {
+          $expectedSignature = (Read-Utf8 $sigPath).Trim()
+          if ([string]$remotePlatform.signature -eq $expectedSignature) {
+            Ok-Check 'Remote signature matches the local .sig file'
+          } else {
+            Fail-Check 'Remote signature does not match the local .sig file'
+          }
+        }
+
+        $head = & curl.exe -I -L --silent --show-error --max-time 60 $expectedUrl 2>&1
+        $headText = $head -join "`n"
+        if ($LASTEXITCODE -ne 0 -or $headText -notmatch '(?m)^HTTP/[0-9.]+ 200') {
+          Fail-Check 'Remote setup URL did not return 200'
+        } else {
+          Ok-Check 'Remote setup URL returns 200'
+        }
+      }
+    }
+  } catch {
+    Fail-Check "Remote release check failed: $($_.Exception.Message)"
+  } finally {
+    if (Test-Path -LiteralPath $tempJson) {
+      Remove-Item -LiteralPath $tempJson -Force -ErrorAction SilentlyContinue
     }
   }
 }

@@ -3,13 +3,26 @@ param(
   [Parameter(Mandatory = $true)][string]$Setup,
   [Parameter(Mandatory = $true)][string]$Signature,
   [string]$Output = 'src-tauri\target\release\bundle\nsis\latest.json',
-  [string]$Notes = ''
+  [string]$Notes = '',
+  [string]$NotesFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 if (-not $Version.Trim()) {
   throw 'The version is empty.'
+}
+if ($Notes -and $NotesFile) {
+  throw 'Use either -Notes or -NotesFile, not both.'
+}
+if ($NotesFile) {
+  if (-not (Test-Path -LiteralPath $NotesFile)) {
+    throw "The notes file does not exist: $NotesFile"
+  }
+  $Notes = [IO.File]::ReadAllText($NotesFile, [Text.UTF8Encoding]::new($false))
+  if (-not $Notes.Trim()) {
+    throw 'The notes file is empty.'
+  }
 }
 if (-not (Test-Path -LiteralPath $Setup)) {
   throw "The setup file does not exist: $Setup"
