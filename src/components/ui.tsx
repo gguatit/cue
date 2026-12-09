@@ -50,7 +50,7 @@ export function Group({ children, className = '' }: { children: ReactNode; class
 export function GroupHeader({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <h2
-      className={`px-4 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3 ${className}`}
+      className={`px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3 ${className}`}
     >
       {children}
     </h2>
@@ -131,7 +131,7 @@ export function SegmentedControl<T extends string>({
 
 export function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+    <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">
       {children}
     </h2>
   )
@@ -162,7 +162,7 @@ export function Toggle({
       <span className="min-w-0">
         <span className="block text-[13px] font-medium text-ink">{label}</span>
         {hint && (
-          <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-3">{hint}</span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{hint}</span>
         )}
       </span>
       <span

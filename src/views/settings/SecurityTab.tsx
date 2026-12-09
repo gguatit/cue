@@ -598,13 +598,13 @@ export default function SecurityTab() {
                     {t(...CHECK_LABELS[key])}
                   </span>
                   {ok === false && (
-                    <span className="mt-0.5 block text-[10.5px] leading-relaxed text-warning">
+                    <span className="mt-0.5 block text-xs leading-relaxed text-warning">
                       {t(...CHECK_HINTS[key])}
                     </span>
                   )}
                 </span>
                 <span
-                  className={`shrink-0 text-[10.5px] ${
+                  className={`shrink-0 text-xs ${
                     ok === null ? 'text-ink-3' : ok ? 'text-success' : 'text-warning'
                   }`}
                 >
@@ -623,7 +623,7 @@ export default function SecurityTab() {
           {verdictMessage}
         </p>
         {lastChecked !== null && (
-          <p className="mt-1 text-[10.5px] text-ink-3">
+          <p className="mt-1 text-xs text-ink-3">
             {t('Last checked', '마지막 확인')}{' '}
             {new Date(lastChecked).toLocaleTimeString('ko-KR')}
           </p>

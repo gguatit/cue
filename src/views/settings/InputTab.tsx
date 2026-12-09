@@ -159,7 +159,6 @@ export default function InputTab() {
           )}
         </div>
       </SettingsGroup>
-      <MouseTriggerCard />
       <SettingsGroup title={t('Free mode', '자유 모드')}>
         <div>
           <p className="mb-3 text-xs text-ink-3">
@@ -228,6 +227,7 @@ export default function InputTab() {
           </>
         )}
       </SettingsGroup>
+      <MouseTriggerCard />
     </div>
   )
 }

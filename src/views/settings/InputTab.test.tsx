@@ -17,4 +17,9 @@ describe('InputTab shortcut warnings', () => {
     expect(html).toContain('마우스 클릭 필요')
     expect(html).toContain('단축키 충돌')
   })
+
+  it('shows free mode before the mouse trigger', () => {
+    const html = renderToStaticMarkup(<InputTab />)
+    expect(html.indexOf('자유 모드')).toBeLessThan(html.indexOf('마우스 전용 트리거'))
+  })
 })

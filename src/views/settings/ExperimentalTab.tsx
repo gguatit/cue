@@ -131,7 +131,7 @@ export default function ExperimentalTab() {
             <p className="text-[12.5px] font-semibold text-warning">
               {t('Experimental feature', '실험 기능입니다')}
             </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-2">
+            <p className="mt-1 text-xs leading-relaxed text-ink-2">
               {t(
                 'These features are still being validated. They may change or disappear without notice, and answer display or capture protection may behave unexpectedly. Turn them off immediately if something goes wrong.',
                 '아직 검증 중인 기능입니다. 예고 없이 변경되거나 제거될 수 있고, 답변 표시·캡처 보호가 예상과 다르게 동작할 수 있습니다. 문제가 생기면 즉시 끄세요.',
@@ -140,7 +140,7 @@ export default function ExperimentalTab() {
           </div>
         </div>
       ) : (
-        <p className="rounded-[12px] border border-separator/70 bg-surface-2/60 p-3 text-[11.5px] leading-relaxed text-ink-3">
+        <p className="rounded-[12px] border border-separator/70 bg-surface-2/60 p-3 text-xs leading-relaxed text-ink-3">
           {t(
             'Experimental warnings are off. Enable them below if you want a confirmation before turning features on.',
             '실험 경고가 꺼져 있습니다. 기능을 켜기 전 확인이 필요하면 아래에서 경고를 다시 켜세요.',
@@ -188,7 +188,7 @@ export default function ExperimentalTab() {
             >
               {t('Preview highlight', '하이라이트 미리보기')}
             </Button>
-            <Presence show={Boolean(notice)} className="text-[11px] text-ink-3">
+            <Presence show={Boolean(notice)} className="text-xs text-ink-3">
               {notice}
             </Presence>
           </div>
@@ -208,7 +208,7 @@ export default function ExperimentalTab() {
               '임시 로컬 서버를 열고 QR 코드를 표시합니다. 휴대폰은 같은 Wi-Fi에 있어야 합니다. 최신 답변 하나만 공유하며 계정·클라우드·기록은 없습니다.',
             )}
           />
-          <Presence show={Boolean(airError)} className="px-1 pb-2 text-[11px] text-danger">
+          <Presence show={Boolean(airError)} className="px-1 pb-2 text-xs text-danger">
             {airError}
           </Presence>
           {air?.enabled && (
@@ -222,10 +222,10 @@ export default function ExperimentalTab() {
                 <p className="text-[12px] font-medium text-ink">
                   {t('Scan with your phone camera', '휴대폰 카메라로 스캔하세요')}
                 </p>
-                <p className="break-all font-mono text-[10.5px] leading-relaxed text-ink-2">
+                <p className="break-all font-mono text-xs leading-relaxed text-ink-2">
                   {air.url}
                 </p>
-                <p className={`text-[10.5px] ${air.lan ? 'text-ink-3' : 'text-warning'}`}>
+                <p className={`text-xs ${air.lan ? 'text-ink-3' : 'text-warning'}`}>
                   {air.lan
                     ? t(
                         'Local HTTP only. Do not share this QR code.',
@@ -246,7 +246,7 @@ export default function ExperimentalTab() {
                       ? t('Restarting…', '재생성 중…')
                       : t('Regenerate server', '서버 재생성')}
                   </Button>
-                  <Presence show={Boolean(airNotice)} className="text-[10.5px] text-ink-3">
+                  <Presence show={Boolean(airNotice)} className="text-xs text-ink-3">
                     {airNotice}
                   </Presence>
                 </div>

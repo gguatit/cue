@@ -31,7 +31,7 @@ function Status({ state }: { state: Check }) {
             : t('Not checked', '확인 안 됨')
   return (
     <span
-      className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ${
+      className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${
         state === 'ok'
           ? 'bg-success/10 text-success'
           : state === 'warn'
@@ -59,7 +59,7 @@ function Detail({
     <Row>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-ink">{title}</p>
-        <p className="mt-0.5 text-[11px] leading-4 text-ink-3">{description}</p>
+        <p className="mt-0.5 text-xs leading-4 text-ink-3">{description}</p>
       </div>
       <Status state={state} />
     </Row>
@@ -235,14 +235,14 @@ export default function ExamReadiness() {
           </Button>
         )}
       </div>
-      <p className="px-4 pb-3 text-[11px] leading-4 text-ink-3">
+      <p className="px-4 pb-3 text-xs leading-4 text-ink-3">
         {t(
           'Model test sends one built-in test image to the configured provider, not your screen.',
           '모델 연결 테스트는 화면이 아니라 내장 테스트 이미지 1장만 설정한 공급자로 전송합니다.',
         )}
       </p>
       {message && (
-        <p role="status" aria-live="polite" className="px-4 pb-4 text-[11px] text-ink-3">
+        <p role="status" aria-live="polite" className="px-4 pb-4 text-xs text-ink-3">
           {message}
         </p>
       )}

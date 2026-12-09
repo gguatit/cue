@@ -326,6 +326,7 @@ export default function AiTab() {
     setModels([])
     setStatus('')
     setStatusKind('idle')
+    void load('custom', baseUrl, '')
   }
 
   const applyExtra = () => {
@@ -382,6 +383,12 @@ export default function AiTab() {
             LM Studio
           </Button>
         </div>
+        <p className="text-xs text-ink-3">
+          {t(
+            'These buttons switch Cue to the Custom provider and load its models.',
+            '이 버튼은 Cue를 Custom 프로바이더로 전환하고 모델 목록을 불러옵니다.',
+          )}
+        </p>
         {provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl) && (
           <p className="text-xs text-success">
             {t(
@@ -711,6 +718,14 @@ export default function AiTab() {
           </p>
         )}
       </Group>
+      <details className="rounded-[14px] bg-surface ring-1 ring-separator/70">
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+          {t('Advanced settings', '고급 설정')}
+          <span className="mt-1 block text-xs font-normal text-ink-3">
+            {t('Capture range and extra JSON parameters', '캡처 범위와 추가 JSON 파라미터')}
+          </span>
+        </summary>
+        <div className="space-y-4 border-t border-separator/70 p-4">
       <Group className="p-4">
         <GroupHeader className="px-0 pb-0 pt-0">
           {t('Capture range', '캡처 범위')}
@@ -767,6 +782,8 @@ export default function AiTab() {
           )}
         </p>
       </Group>
+        </div>
+      </details>
       <div className="flex items-center gap-3">
         <Button onClick={test}>{t('Test connection', '연결 테스트')}</Button>
         <Button variant="primary" disabled={countdown > 0} onClick={realTest}>

@@ -84,7 +84,7 @@ export default function SettingsHome() {
           </div>
           <div className="min-w-0 max-[760px]:hidden">
             <div className="text-[14px] font-semibold leading-tight">Cue</div>
-            <div className="text-[10.5px] leading-tight text-ink-3">Settings</div>
+            <div className="text-xs leading-tight text-ink-3">Settings</div>
           </div>
         </div>
         <nav className="space-y-0.5" aria-label={t('Settings sections', '설정 섹션')}>
@@ -121,8 +121,9 @@ export default function SettingsHome() {
             )
           })}
         </nav>
-        <div className="mt-auto px-2 pt-4 text-[10px] text-ink-3 max-[760px]:px-0 max-[760px]:text-center">
-          v{__APP_VERSION__}
+        <div className="mt-auto space-y-1 px-2 pt-4 text-xs text-ink-3 max-[760px]:px-0 max-[760px]:text-center">
+          <div>{t('Changes are saved automatically.', '변경 사항은 자동 저장됩니다.')}</div>
+          <div>v{__APP_VERSION__}</div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">

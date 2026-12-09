@@ -224,7 +224,7 @@ export default function AppTab() {
         <Row>
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium text-ink">{t('Theme', '테마')}</p>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-3">
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-3">
               {t(
                 'Follow Windows or keep a fixed theme. The overlay stays dark.',
                 'Windows 설정을 따르거나 고정 테마를 사용합니다. 오버레이는 항상 어둡게 유지됩니다.',
@@ -245,7 +245,7 @@ export default function AppTab() {
         <Row>
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium text-ink">{t('Accent color', '강조 색')}</p>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-3">
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-3">
               {t(
                 'Follow the Windows accent or pick a fixed color.',
                 'Windows 강조 색을 따르거나 고정 색을 선택합니다.',
@@ -429,7 +429,7 @@ export default function AppTab() {
                     <span className="ml-1 text-accent">{t('Pinned', '고정됨')}</span>
                   )}
                   {showUsage && h.usage && (
-                    <span className="mt-0.5 block text-[11px] text-ink-3">
+                    <span className="mt-0.5 block text-xs text-ink-3">
                       {usageText(h.usage)}
                     </span>
                   )}
