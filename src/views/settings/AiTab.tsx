@@ -364,6 +364,33 @@ export default function AiTab() {
 
   return (
     <div className="space-y-4">
+      <Group className="space-y-3 p-4">
+        <GroupHeader className="px-0 pb-0 pt-0">
+          {t('Local AI', '로컬 AI')}
+        </GroupHeader>
+        <p className="text-xs leading-relaxed text-ink-3">
+          {t(
+            'Connect Ollama or LM Studio through its OpenAI-compatible server. The selected model must support vision. Ollama: run ollama serve. LM Studio: Developer → Start Server.',
+            'Ollama 또는 LM Studio의 OpenAI 호환 서버에 연결합니다. 선택한 모델은 비전을 지원해야 합니다. Ollama는 ollama serve를 실행하고, LM Studio는 Developer → Start Server를 켜세요.',
+          )}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => useLocalEndpoint('http://127.0.0.1:11434/v1')}>
+            Ollama
+          </Button>
+          <Button onClick={() => useLocalEndpoint('http://127.0.0.1:1234/v1')}>
+            LM Studio
+          </Button>
+        </div>
+        {provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl) && (
+          <p className="text-xs text-success">
+            {t(
+              'Loopback endpoint selected: no API key is required. Load models after the server is running.',
+              '루프백 주소가 선택되었습니다. API 키는 필요하지 않습니다. 서버를 켠 뒤 모델을 불러오세요.',
+            )}
+          </p>
+        )}
+      </Group>
       <Group className="space-y-4 p-4">
         <GroupHeader className="px-0 pb-0 pt-0">
           {t('AI provider', 'AI 프로바이더')}
@@ -408,32 +435,6 @@ export default function AiTab() {
                 '이 프리셋의 공식 주소는 고정되어 있습니다. 다른 호환 주소를 쓰려면 Custom을 선택하세요.',
               )}
             </p>
-          )}
-          {provider.preset === 'custom' && (
-            <div className="mt-2 rounded-md border border-separator bg-surface-2/60 p-2.5">
-              <p className="text-xs text-ink-3">
-                {t(
-                  'Local models can run without an API key on loopback. Ollama defaults to 11434; LM Studio to 1234.',
-                  '로컬 모델은 루프백 주소에서 API 키 없이 실행할 수 있습니다. Ollama는 11434, LM Studio는 1234를 사용합니다.',
-                )}
-              </p>
-              <div className="mt-2 flex gap-2">
-                <Button onClick={() => useLocalEndpoint('http://127.0.0.1:11434/v1')}>
-                  Ollama
-                </Button>
-                <Button onClick={() => useLocalEndpoint('http://127.0.0.1:1234/v1')}>
-                  LM Studio
-                </Button>
-              </div>
-              {isLoopbackUrl(provider.baseUrl) && (
-                <p className="mt-2 text-xs text-success">
-                  {t(
-                    'Loopback endpoint: API key is optional.',
-                    '루프백 주소: API 키는 선택 사항입니다.',
-                  )}
-                </p>
-              )}
-            </div>
           )}
         </Field>
         <Field label={t('Model (vision-capable)', '모델 (비전 지원 필요)')}>

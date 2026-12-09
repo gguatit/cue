@@ -108,6 +108,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Google**: native Gemini `generateContent`.
 - **Anthropic**: Messages API.
 - **Custom**: HTTPS or loopback HTTP OpenAI-compatible base URL.
+- **Local AI**: choose Ollama (11434) or LM Studio (1234) from the Local AI section. Loopback endpoints need no API key; select a vision-capable model.
 - **Model helper**: list models, run a connection test with a vision check, and run a five-second live test.
 
 ### Stealth and protection

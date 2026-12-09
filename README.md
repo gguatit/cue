@@ -108,6 +108,7 @@ Cue는 Windows에서 **포인터가 가리키는 문제를 캡처해 비전 지�
 - **Google**: Gemini 네이티브 `generateContent` API를 사용합니다.
 - **Anthropic**: Messages API를 사용합니다.
 - **Custom**: HTTPS 또는 루프백 HTTP의 OpenAI 호환 base URL을 사용합니다.
+- **로컬 AI**: AI 탭의 로컬 AI에서 Ollama(11434) 또는 LM Studio(1234)의 OpenAI 호환 서버를 선택할 수 있습니다. 루프백 주소는 API 키가 필요 없고, 비전 지원 모델을 선택해야 합니다.
 - **모델 도우미**: 모델 목록 불러오기, 비전 검사를 포함한 연결 테스트, 5초 카운트다운 실전 테스트를 제공합니다.
 
 ### 스텔스와 보호

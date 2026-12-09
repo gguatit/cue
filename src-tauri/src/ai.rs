@@ -2558,6 +2558,27 @@ data: [DONE]\n\n";
     }
 
     #[test]
+    fn local_openai_compatible_chat_request_succeeds() {
+        let base = typed_server("application/json", &chat_body(r#"{"answers":["B"]}"#));
+        assert_eq!(
+            run_request_answers_preset(&base, "custom", "local-vl").unwrap(),
+            vec!["B"]
+        );
+    }
+
+    #[test]
+    fn local_openai_compatible_endpoints_use_chat_completions() {
+        assert_eq!(
+            endpoint("custom", "http://127.0.0.1:11434/v1", "qwen-vl"),
+            "http://127.0.0.1:11434/v1/chat/completions"
+        );
+        assert_eq!(
+            endpoint("custom", "http://127.0.0.1:1234/v1", "local-vl"),
+            "http://127.0.0.1:1234/v1/chat/completions"
+        );
+    }
+
+    #[test]
     fn custom_chat_endpoint_keeps_the_query() {
         assert_eq!(
             endpoint_for("https://proxy.example/v1?api-version=1", "m", Api::Chat),

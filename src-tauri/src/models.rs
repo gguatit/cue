@@ -110,6 +110,14 @@ mod tests {
             "https://api.anthropic.com/v1/models?limit=100"
         );
         assert_eq!(models_url("custom", "http://localhost:8000/v1/"), "http://localhost:8000/v1/models");
+        assert_eq!(
+            models_url("custom", "http://127.0.0.1:11434/v1"),
+            "http://127.0.0.1:11434/v1/models"
+        );
+        assert_eq!(
+            models_url("custom", "http://127.0.0.1:1234/v1"),
+            "http://127.0.0.1:1234/v1/models"
+        );
     }
 
     #[test]

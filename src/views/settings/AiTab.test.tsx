@@ -31,4 +31,12 @@ describe('AiTab key management', () => {
     expect(html).toContain('서술형 스트리밍')
     expect(html).toContain('토큰 사용량 표시')
   })
+
+  it('shows local AI quick connect controls', () => {
+    const html = renderToStaticMarkup(<AiTab />)
+    expect(html).toContain('로컬 AI')
+    expect(html).toContain('Ollama')
+    expect(html).toContain('LM Studio')
+    expect(html).toContain('비전')
+  })
 })
