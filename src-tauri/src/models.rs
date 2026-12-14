@@ -164,4 +164,66 @@ mod tests {
             "https://proxy.example/v1/models?key=1"
         );
     }
+
+    fn mock_models_server(
+        status: u16,
+        body: &str,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<String>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = body.to_string();
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let seen = captured.clone();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    request.push_str(&line);
+                    break;
+                }
+                request.push_str(&line);
+            }
+            *seen.lock().unwrap() = request;
+            let reason = if status == 200 { "OK" } else { "Error" };
+            let head = format!(
+                "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(body.as_bytes()).unwrap();
+            stream.flush().unwrap();
+        });
+        (format!("http://{addr}/v1"), captured)
+    }
+
+    fn run_list_models(base_url: &str) -> Result<Vec<String>, String> {
+        tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            list_models(&client, "custom", base_url, "").await
+        })
+    }
+
+    #[test]
+    fn local_models_list_succeeds_without_key() {
+        let (base, captured) = mock_models_server(
+            200,
+            r#"{"object":"list","data":[{"id":"qwen2.5vl"},{"id":"llava"}]}"#,
+        );
+        assert_eq!(run_list_models(&base).unwrap(), vec!["llava", "qwen2.5vl"]);
+        let request = captured.lock().unwrap().clone();
+        assert!(request.starts_with("GET /v1/models"), "{request}");
+        assert!(!request.to_ascii_lowercase().contains("authorization:"), "{request}");
+    }
+
+    #[test]
+    fn local_models_list_maps_404() {
+        let (base, captured) = mock_models_server(404, r#"{"error":"not found"}"#);
+        assert_eq!(run_list_models(&base).unwrap_err(), "http_404");
+        let request = captured.lock().unwrap().clone();
+        assert!(request.starts_with("GET /v1/models"), "{request}");
+    }
 }

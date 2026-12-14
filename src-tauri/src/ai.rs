@@ -2207,6 +2207,47 @@ mod tests {
         format!("http://{addr}/v1")
     }
 
+    fn capturing_server(content_type: &str, body: &str) -> (String, Arc<std::sync::Mutex<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let content_type = content_type.to_string();
+        let body = body.to_string();
+        let captured = Arc::new(std::sync::Mutex::new(String::new()));
+        let seen = captured.clone();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            let mut len = 0usize;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                request.push_str(&line);
+                if line == "\r\n" {
+                    break;
+                }
+                let lower = line.to_ascii_lowercase();
+                if let Some(value) = lower.strip_prefix("content-length:") {
+                    len = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut payload = vec![0u8; len];
+            let _ = reader.read_exact(&mut payload);
+            request.push_str(&String::from_utf8_lossy(&payload));
+            *seen.lock().unwrap() = request;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(body.as_bytes()).unwrap();
+            stream.flush().unwrap();
+        });
+        (format!("http://{addr}/v1"), captured)
+    }
+
     fn test_capture() -> crate::capture::Capture {
         let monitor = crate::capture::MonitorRect { x: 0, y: 0, w: 100, h: 100 };
         crate::capture::Capture {
@@ -2564,6 +2605,96 @@ data: [DONE]\n\n";
             run_request_answers_preset(&base, "custom", "local-vl").unwrap(),
             vec!["B"]
         );
+    }
+
+    #[test]
+    fn local_openai_chat_sends_vision_body_without_auth() {
+        let (base, captured) =
+            capturing_server("application/json", &chat_body(r#"{"answers":["B"]}"#));
+        let result = tauri::async_runtime::block_on(async {
+            let client = test_client();
+            let p = Provider {
+                preset: "custom",
+                base_url: &base,
+                model: "local-vl",
+                extra: "",
+                key: "",
+            };
+            request_answers(&client, &p, "image", 10, 20, 100, 200)
+                .await
+                .map(|(answers, _)| answers)
+        })
+        .unwrap();
+        assert_eq!(result, vec!["B"]);
+        let request = captured.lock().unwrap().clone();
+        let lower = request.to_ascii_lowercase();
+        assert!(request.starts_with("POST /v1/chat/completions"), "{request}");
+        assert!(request.contains(r#""model":"local-vl""#), "{request}");
+        assert!(request.contains(r#""type":"image_url""#), "{request}");
+        assert!(
+            request.contains("data:image/jpeg;base64,image"),
+            "{request}"
+        );
+        assert!(!lower.contains("authorization:"), "{request}");
+    }
+
+    #[test]
+    fn local_openai_stream_sends_stream_flag_without_auth() {
+        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n\
+data: {\"choices\":[{\"delta\":{\"content\":\" world\"}}]}\n\n\
+data: [DONE]\n\n";
+        let (base, captured) = capturing_server("text/event-stream", body);
+        let mut seen = Vec::new();
+        let result = tauri::async_runtime::block_on(async {
+            let client = test_client();
+            let p = Provider {
+                preset: "custom",
+                base_url: &base,
+                model: "local-vl",
+                extra: "",
+                key: "",
+            };
+            request_text_stream(
+                &client,
+                &p,
+                &test_capture(),
+                "auto",
+                "normal",
+                &mut |text| seen.push(text.to_string()),
+            )
+            .await
+        })
+        .unwrap();
+        assert_eq!(result.text, "Hello world");
+        assert_eq!(result.usage, None);
+        assert_eq!(seen.last().map(String::as_str), Some("Hello world"));
+        let request = captured.lock().unwrap().clone();
+        let lower = request.to_ascii_lowercase();
+        assert!(request.starts_with("POST /v1/chat/completions"), "{request}");
+        assert!(request.contains(r#""stream":true"#), "{request}");
+        assert!(!request.contains("stream_options"), "{request}");
+        assert!(!lower.contains("authorization:"), "{request}");
+    }
+
+    #[test]
+    fn local_openai_chat_404_is_http_404() {
+        let (base, calls) = mock_server(vec![MockResponse::body(
+            404,
+            r#"{"error":"model 'local-vl' not found"}"#,
+        )]);
+        let result = tauri::async_runtime::block_on(async {
+            let client = test_client();
+            let p = Provider {
+                preset: "custom",
+                base_url: &base,
+                model: "local-vl",
+                extra: "",
+                key: "",
+            };
+            request_answers(&client, &p, "image", 10, 20, 100, 200).await
+        });
+        assert_eq!(result.unwrap_err(), "http_404");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]
