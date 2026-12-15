@@ -890,6 +890,8 @@ fn hide_overlay_now(app: &tauri::AppHandle, state: &AppState) {
     }
 }
 
+const META_ROW_HEIGHT: f64 = 22.0;
+
 #[tauri::command]
 pub async fn show_overlay(
     app: tauri::AppHandle,
@@ -901,6 +903,7 @@ pub async fn show_overlay(
     position: Option<String>,
     fresh_cursor: Option<bool>,
     highlight: Option<crate::ai::HighlightBox>,
+    meta: Option<serde_json::Value>,
 ) -> Result<(), String> {
     let overlay = ensure_overlay(&app)?;
     let protect = state.content_protection.load(Ordering::SeqCst);
@@ -922,12 +925,15 @@ pub async fn show_overlay(
         (mon.w as u32, mon.h as u32, mon.x, mon.y)
     } else if style == "text" {
         let text_position = crate::windows::TextPosition::parse(position.as_deref().unwrap_or(""));
-        let size = crate::windows::text_size_for(
+        let mut size = crate::windows::text_size_for(
             crate::windows::monitor_scale(mon),
             answer.chars().count(),
             text_position == crate::windows::TextPosition::Cursor,
             mon,
         );
+        if meta.is_some() {
+            size.1 += (META_ROW_HEIGHT * crate::windows::monitor_scale(mon)).round() as i32;
+        }
         let size = (size.0.min(mon.w).max(1), size.1.min(mon.h).max(1));
         let (tx, ty) = if text_position == crate::windows::TextPosition::Cursor {
             crate::windows::text_position_near_cursor((cx, cy), mon, size)
@@ -939,7 +945,7 @@ pub async fn show_overlay(
         let size = crate::windows::badge_size_with_verification(
             crate::windows::monitor_scale(mon),
             answer.chars().count(),
-            verification.is_some(),
+            verification.is_some() || meta.is_some(),
         );
         let size = (size.0.min(mon.w).max(1), size.1.min(mon.h).max(1));
         let (bx, by) = crate::windows::badge_position((cx, cy), mon, size);
@@ -967,6 +973,7 @@ pub async fn show_overlay(
             "text": answer,
             "verification": verification,
             "highlight": highlight,
+            "meta": meta,
         })
     } else {
         serde_json::json!({
@@ -974,6 +981,7 @@ pub async fn show_overlay(
             "style": style,
             "verification": verification,
             "highlight": highlight,
+            "meta": meta,
         })
     };
     let delivered = deliver_overlay(

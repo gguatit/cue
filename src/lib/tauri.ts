@@ -137,6 +137,13 @@ export interface TokenUsage {
   total?: number
 }
 
+export interface OverlayMeta {
+  provider: string
+  model: string
+  ms?: number
+  usage?: TokenUsage
+}
+
 export interface HighlightBox {
   x: number
   y: number
@@ -214,6 +221,7 @@ export const showOverlay = (
   position?: OverlayPosition,
   freshCursor = false,
   highlight?: HighlightBox,
+  meta?: OverlayMeta,
 ) =>
   invoke<void>('show_overlay', {
     answer,
@@ -223,6 +231,7 @@ export const showOverlay = (
     position: position ?? null,
     freshCursor,
     highlight: highlight ?? null,
+    meta: meta ?? null,
   })
 export const overlayReady = () => invoke<void>('overlay_ready')
 export const streamDone = (id: number, durationMs: number) =>

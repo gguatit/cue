@@ -23,6 +23,8 @@ describe('ExperimentalTab', () => {
     expect(html).toContain('실험 기능 사용')
     expect(html).toContain('정지 시 미리 캡처')
     expect(html).toContain('정답 위치 하이라이트')
+    expect(html).toContain('클립보드 전용 답변')
+    expect(html).toContain('답변 출처 표시')
     expect(html).toContain('실험 경고 표시')
   })
 

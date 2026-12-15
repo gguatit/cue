@@ -417,6 +417,8 @@ describe('mouse trigger settings', () => {
       predictive: false,
       highlight: false,
       cueAir: false,
+      clipboardOnly: false,
+      provenance: false,
       showWarnings: true,
     })
     const merged = mergeSettings({
@@ -425,6 +427,8 @@ describe('mouse trigger settings', () => {
         predictive: true,
         highlight: true,
         cueAir: true,
+        clipboardOnly: true,
+        provenance: true,
         showWarnings: false,
       },
     })
@@ -433,10 +437,12 @@ describe('mouse trigger settings', () => {
       predictive: true,
       highlight: true,
       cueAir: true,
+      clipboardOnly: true,
+      provenance: true,
       showWarnings: false,
     })
     const invalid = mergeSettings({
-      experimental: { enabled: 1, predictive: 'yes', cueAir: 'yes', showWarnings: null },
+      experimental: { enabled: 1, predictive: 'yes', cueAir: 'yes', clipboardOnly: 'yes', provenance: null, showWarnings: null },
     })
     expect(invalid.experimental).toEqual(defaults.experimental)
   })

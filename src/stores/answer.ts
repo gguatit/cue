@@ -12,6 +12,7 @@ import {
   showOverlay,
   type CaptureResult,
   type HighlightBox,
+  type OverlayMeta,
   type TokenUsage,
   type Verification,
 } from '../lib/tauri'
@@ -276,6 +277,52 @@ const initialLog = initialStorage.errors ? loadStored(ERRORS_KEY, isLogEntry).sl
 if (!initialStorage.history) removeStored(HISTORY_KEY)
 if (!initialStorage.errors) removeStored(ERRORS_KEY)
 
+function clipboardOnly(): boolean {
+  const e = useSettings.getState().experimental
+  return e.enabled && e.clipboardOnly
+}
+
+function provenanceEnabled(): boolean {
+  const e = useSettings.getState().experimental
+  return e.enabled && e.provenance
+}
+
+function overlayMeta(): OverlayMeta | undefined {
+  const e = useSettings.getState().experimental
+  if (!e.enabled || !e.provenance) return undefined
+  const r = useAnswer.getState().lastRequest
+  if (!r) return undefined
+  return { provider: r.provider, model: r.model, ms: r.ms, usage: r.usage }
+}
+
+function showTextOverlay(
+  text: string,
+  ms: number,
+  position: Parameters<typeof showOverlay>[4],
+  meta?: OverlayMeta,
+): Promise<void> {
+  if (meta) return showOverlay(text, 'text', ms, undefined, position, false, undefined, meta)
+  return showOverlay(text, 'text', ms, undefined, position)
+}
+
+function showAnswerOverlay(
+  answer: string,
+  style: 'badge' | 'flash',
+  ms: number,
+  verification?: Verification,
+  position?: Parameters<typeof showOverlay>[4],
+  box?: HighlightBox,
+  meta?: OverlayMeta,
+): Promise<void> {
+  if (meta) {
+    return showOverlay(answer, style, ms, verification, position, false, box, meta)
+  }
+  if (box) return showOverlay(answer, style, ms, verification, position, false, box)
+  if (verification) return showOverlay(answer, style, ms, verification)
+  if (position) return showOverlay(answer, style, ms, undefined, position)
+  return showOverlay(answer, style, ms)
+}
+
 export const useAnswer = create<AnswerState>()((set, get) => {
   const display = async (
     answers: string[],
@@ -286,6 +333,21 @@ export const useAnswer = create<AnswerState>()((set, get) => {
   ): Promise<void> => {
     const first = answers[0] ?? ''
     const joined = answers.join(', ')
+    const meta = overlayMeta()
+    if (clipboardOnly()) {
+      if (hidden || meetingBlocked()) {
+        hideForMeeting()
+        return
+      }
+      set({ mode: { kind: 'answer', answers, verification } })
+      await setTrayIdle().catch(() => {})
+      try {
+        await copyText(joined)
+      } catch {
+        void get().logError('clipboard')
+      }
+      return
+    }
     const d = useSettings.getState().display
     traySeq++
     set({ mode: { kind: 'answer', answers, verification } })
@@ -316,12 +378,11 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       box?: HighlightBox,
     ): Promise<boolean> => {
       if (verification) {
-        if (box) await showOverlay(joined, style, ms, verification, undefined, false, box)
-        else await showOverlay(joined, style, ms, verification)
+        await showAnswerOverlay(joined, style, ms, verification, undefined, box, meta)
       } else if (box) {
-        await showOverlay(joined, style, ms, undefined, undefined, false, box)
+        await showAnswerOverlay(joined, style, ms, undefined, undefined, box, meta)
       } else {
-        await showOverlay(joined, style, ms)
+        await showAnswerOverlay(joined, style, ms, undefined, undefined, undefined, meta)
       }
       if (seq !== my) return false
       if (meetingBlocked()) {
@@ -339,10 +400,9 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       if (!(await showGuarded('flash', d.flashMs))) return
       setTimeout(() => {
         if (seq === my && !meetingBlocked()) {
-          void (verification
-            ? showOverlay(joined, 'badge', d.badgeMs, verification)
-            : showOverlay(joined, 'badge', d.badgeMs)
-          ).catch(() => {})
+          void showAnswerOverlay(joined, 'badge', d.badgeMs, verification, undefined, undefined, meta).catch(
+            () => {},
+          )
         }
       }, d.flashMs)
       setTimeout(() => {
@@ -380,8 +440,21 @@ export const useAnswer = create<AnswerState>()((set, get) => {
   }
 
   const displayText = async (text: string, my: number, hidden: boolean): Promise<void> => {
-    traySeq++
     set({ mode: { kind: 'text', text } })
+    if (clipboardOnly()) {
+      if (hidden || meetingBlocked()) {
+        hideForMeeting()
+        return
+      }
+      await setTrayIdle().catch(() => {})
+      try {
+        await copyText(text)
+      } catch {
+        void get().logError('clipboard')
+      }
+      return
+    }
+    traySeq++
     await setTrayIdle().catch(() => {})
     if (hidden || meetingBlocked()) {
       hideForMeeting()
@@ -389,7 +462,8 @@ export const useAnswer = create<AnswerState>()((set, get) => {
     }
     void publishCueAir(text).catch(() => {})
     const display = useSettings.getState().display
-    await showOverlay(text, 'text', display.textMs, undefined, display.textPosition)
+    const meta = overlayMeta()
+    await showTextOverlay(text, display.textMs, display.textPosition, meta)
     if (seq !== my) return
     if (meetingBlocked()) {
       void hideOverlay().catch(() => {})
@@ -544,7 +618,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
           await setTrayVisible(true).catch(() => {})
           if (seq !== my) return
         }
-        if (useSettings.getState().display.tray && !hiddenAtStart) {
+        if (useSettings.getState().display.tray && !hiddenAtStart && !clipboardOnly()) {
           try {
             await setTrayLoading()
           } catch {
@@ -591,7 +665,12 @@ export const useAnswer = create<AnswerState>()((set, get) => {
             provider.verifyModel,
             provider.fallbackModel,
             textMode || displaySettings.overlay || displaySettings.flash,
-            provider.streaming && textMode && !provider.paraphrase && !hiddenAtStart,
+            provider.streaming &&
+              textMode &&
+              !provider.paraphrase &&
+              !hiddenAtStart &&
+              !clipboardOnly() &&
+              !provenanceEnabled(),
             displaySettings.textPosition,
             exp.enabled && exp.highlight,
             exp.enabled && exp.predictive,

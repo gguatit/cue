@@ -139,6 +139,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Warnings**: enabling experimental features asks for confirmation, and the Lab shows a persistent warning. Turn off **Show experimental warnings** to hide the confirmation and banner; you can turn it back on at any time.
 - **Pre-capture while resting**: after about 0.4 seconds of rest, captures the raw screen locally. Nothing is sent to AI until you trigger an answer.
 - **Answer highlight**: draws only a box when the model returns optional coordinates for the correct option. It does not dim the screen or show answer text, and no box is drawn when coordinates are missing.
+- **Clipboard-only answers**: copies the answer to the clipboard without showing it in the overlay, tray, or LEDs. Other apps can read the clipboard; clear it with Panic.
+- **Answer provenance**: shows provider, model, latency, and token badges in the overlay. When enabled, the final answer panel is used instead of streaming.
 - **Preview**: use **Preview highlight** to check the layout without an AI request.
 - **Cue Air**: starts a temporary local server and QR code. Opening the QR on a phone on the same Wi-Fi shows only the latest answer. The Lab's `Regenerate server` button rotates the QR and token; the phone page shows connection state, last update and a copy button. No account, cloud, or history; stopping the feature or quitting the app stops the server. Local HTTP is not encrypted, so do not share the QR.
 - Experimental features either graduate to a normal tab after real-use validation or are removed. **Cursor-anchored answers** moved to **Mode → Descriptive answer position → Next to cursor** in 0.6.0.

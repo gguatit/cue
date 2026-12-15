@@ -6,11 +6,19 @@ import { useT } from '../i18n'
 import { fadeFast } from '../lib/motion'
 import { advanceStream, initialPace, type PaceState } from './streamPacing'
 
+interface OverlayMeta {
+  provider?: string
+  model?: string
+  ms?: number
+  usage?: { total?: number }
+}
+
 interface Payload {
   answer: string
   style: string
   text?: string
   verification?: Verification
+  meta?: OverlayMeta
   stream?: boolean
   final?: boolean
   id?: number
@@ -33,14 +41,28 @@ function HighlightMark({ box }: { box: NonNullable<Payload['highlight']> }) {
 
 function verificationLabel(verification: Verification | undefined, t: (en: string, ko: string) => string): string {
   if (!verification) return ''
-  if (verification.error) return t('Check failed', '검증 실패')
+  if (verification.error) return t('Cross-check failed', '교차 검증 실패')
   if (!verification.matched) {
-    return `${t('Models disagree', '모델 불일치')}: ${verification.secondary.join(', ')}`
+    return `${t('Cross-check mismatch', '교차 검증 불일치')}: ${verification.secondary.join(', ')}`
   }
   if (verification.candidatesMatched === false) {
-    return `${t('Top answer matches, alternates differ', '최상위 일치 · 후보 다름')}`
+    return t('Cross-check top answer matched; alternates differ', '교차 검증 최상위 일치 · 후보 다름')
   }
-  return t('Models agree', '모델 일치')
+  return t('Cross-check matched', '교차 검증 일치')
+}
+
+function metaLabel(meta: OverlayMeta | undefined): string {
+  if (!meta) return ''
+  const parts = [meta.provider, meta.model].filter(Boolean)
+  if (meta.ms !== undefined) parts.push(`${meta.ms}ms`)
+  if (meta.usage?.total !== undefined) parts.push(`${meta.usage.total} tokens`)
+  return parts.join(' · ')
+}
+
+function verificationTone(verification: Verification | undefined): string {
+  if (!verification) return 'text-ink-2'
+  if (verification.error) return 'text-ink-2'
+  return verification.matched ? 'text-emerald-700' : 'text-amber-700'
 }
 
 function reducedMotion(): boolean {
@@ -149,6 +171,9 @@ export default function OverlayView() {
 
   if (!p) return null
   const badge = verificationLabel(p.verification, t)
+  const meta = metaLabel(p.meta)
+  const footer = [badge, meta].filter(Boolean).join(' · ')
+  const footerTone = verificationTone(p.verification)
   if (p.highlight) {
     return (
       <MotionConfig reducedMotion="user">
@@ -175,9 +200,9 @@ export default function OverlayView() {
         <span className="font-black leading-none text-white" style={{ fontSize: '22vw' }}>
           {p.answer}
         </span>
-        {badge && (
+        {footer && (
           <span className="absolute inset-x-0 bottom-5 mx-auto w-fit rounded-lg bg-black/70 px-3 py-1.5 text-sm font-semibold text-amber-300">
-            {badge}
+            {footer}
           </span>
         )}
       </motion.div>
@@ -203,6 +228,7 @@ export default function OverlayView() {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words">
             {text}
           </div>
+          {meta && <div className="mt-2 shrink-0 text-[11px] text-[#555]">{meta}</div>}
         </div>
       </motion.div>
       </MotionConfig>
@@ -219,9 +245,9 @@ export default function OverlayView() {
       <span className="overlay-glass flex w-full min-w-0 flex-1 items-center justify-center break-words rounded-xl px-2 text-center text-4xl font-bold text-[#0b0b0e]">
         {p.answer}
       </span>
-      {badge && (
-        <span className="mx-auto mt-1 w-fit shrink-0 rounded-md border border-amber-700/15 bg-white/75 px-2 py-1 text-center text-[11px] font-semibold leading-tight text-amber-700 shadow-sm backdrop-blur-md">
-          {badge}
+      {footer && (
+        <span className={`mx-auto mt-1 w-fit shrink-0 rounded-md border border-amber-700/15 bg-white/75 px-2 py-1 text-center text-[11px] font-semibold leading-tight shadow-sm backdrop-blur-md ${footerTone}`}>
+          {footer}
         </span>
       )}
     </motion.div>

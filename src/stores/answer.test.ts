@@ -1037,4 +1037,43 @@ describe('practical history tools', () => {
     })
     expect(useAnswer.getState().lastRequest?.ms).toBeGreaterThanOrEqual(0)
   })
+
+  it('copies choice answers without showing them in clipboard-only mode', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B', 'C'] })
+    useSettings.setState({
+      experimental: { ...defaults.experimental, enabled: true, clipboardOnly: true },
+    })
+    await useAnswer.getState().run(false)
+    expect(copyText).toHaveBeenCalledWith('B, C')
+    expect(showOverlay).not.toHaveBeenCalled()
+    expect(setTrayAnswer).not.toHaveBeenCalled()
+    expect(blinkAnswer).not.toHaveBeenCalled()
+    expect(publishCueAir).not.toHaveBeenCalled()
+  })
+
+  it('copies descriptive answers without showing them in clipboard-only mode', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'text', text: '설명' })
+    useSettings.setState({
+      provider: { ...defaults.provider, answerType: 'text' },
+      experimental: { ...defaults.experimental, enabled: true, clipboardOnly: true },
+    })
+    await useAnswer.getState().run(false)
+    expect(copyText).toHaveBeenCalledWith('설명')
+    expect(showOverlay).not.toHaveBeenCalled()
+    expect(publishCueAir).not.toHaveBeenCalled()
+  })
+
+  it('passes provider provenance to the overlay when enabled', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B'] })
+    useSettings.setState({
+      display: { ...defaults.display, tray: true, overlay: true, flash: false },
+      experimental: { ...defaults.experimental, enabled: true, provenance: true },
+    })
+    await useAnswer.getState().run(false)
+    const call = vi.mocked(showOverlay).mock.calls.at(-1)
+    expect(call?.[7]).toMatchObject({
+      provider: defaults.provider.preset,
+      model: defaults.provider.model,
+    })
+  })
 })

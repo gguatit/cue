@@ -180,6 +180,26 @@ export default function ExperimentalTab() {
               '모델이 좌표를 반환하면 정답 선택지 위에 박스만 그립니다. 화면을 어둡게 하거나 정답 텍스트를 표시하지 않습니다.',
             )}
           />
+          <Toggle
+            checked={experimental.clipboardOnly}
+            onChange={(clipboardOnly) => setExperimental({ clipboardOnly })}
+            disabled={!experimental.enabled}
+            label={t('Clipboard-only answers', '클립보드 전용 답변')}
+            hint={t(
+              'Copies the answer without showing the overlay, tray answer, or LEDs. Other apps can read the clipboard; use Panic to clear it.',
+              '오버레이·트레이 답변·LED 없이 답을 클립보드에만 복사합니다. 다른 앱이 클립보드를 읽을 수 있으므로 패닉 클리어로 지우세요.',
+            )}
+          />
+          <Toggle
+            checked={experimental.provenance}
+            onChange={(provenance) => setExperimental({ provenance })}
+            disabled={!experimental.enabled}
+            label={t('Show answer provenance', '답변 출처 표시')}
+            hint={t(
+              'Adds a small provider, model, latency, and token badge to the overlay.',
+              '오버레이에 제공자·모델·응답 시간·토큰 배지를 작게 표시합니다.',
+            )}
+          />
           <div className="flex flex-wrap items-center gap-2 px-2 pb-2 pt-1">
             <Button
               variant="secondary"

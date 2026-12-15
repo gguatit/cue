@@ -104,6 +104,8 @@ export interface Settings {
     predictive: boolean
     highlight: boolean
     cueAir: boolean
+    clipboardOnly: boolean
+    provenance: boolean
     showWarnings: boolean
   }
   onboarded: boolean
@@ -196,6 +198,8 @@ export const defaults: Settings = {
     predictive: false,
     highlight: false,
     cueAir: false,
+    clipboardOnly: false,
+    provenance: false,
     showWarnings: true,
   },
   onboarded: false,
@@ -337,6 +341,8 @@ export function mergeSettings(persisted: unknown): Settings {
       predictive: bool(p.experimental?.predictive, defaults.experimental.predictive),
       highlight: bool(p.experimental?.highlight, defaults.experimental.highlight),
       cueAir: bool(p.experimental?.cueAir, defaults.experimental.cueAir),
+      clipboardOnly: bool(p.experimental?.clipboardOnly, defaults.experimental.clipboardOnly),
+      provenance: bool(p.experimental?.provenance, defaults.experimental.provenance),
       showWarnings: bool(p.experimental?.showWarnings, defaults.experimental.showWarnings),
     },
     onboarded: bool(p.onboarded, defaults.onboarded),
@@ -445,7 +451,7 @@ export const useSettings = create<Settings & Actions>()(
     }),
     {
       name: 'cue-settings',
-      version: 28,
+      version: 29,
       migrate: (persisted) => mergeSettings(persisted),
       merge: mergePersisted,
     },
