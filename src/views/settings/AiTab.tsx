@@ -363,6 +363,57 @@ export default function AiTab() {
     setStatusKind('ok')
   }
 
+  const apiKeySection = (
+    <Group className="space-y-3 p-4">
+      <GroupHeader className="px-0 pb-0 pt-0">{t('API key', 'API 키')}</GroupHeader>
+      <div className="flex gap-2">
+        <Input
+          type="password"
+          className="flex-1"
+          aria-label={t('API key', 'API 키')}
+          value={keyInput}
+          onChange={(e) => setKeyInput(e.target.value)}
+          placeholder={keyState === 'saved' ? t('Saved', '저장됨') : ''}
+        />
+        <Button variant="primary" disabled={!keyInput.trim()} onClick={save}>
+          {t('Save', '저장')}
+        </Button>
+        <Button
+          variant="danger"
+          disabled={keyState === 'none'}
+          onClick={() => setConfirmDelete(true)}
+        >
+          {t('Delete', '삭제')}
+        </Button>
+      </div>
+      <div className="mt-3">
+        <span
+          className={`rounded-md px-2 py-0.5 text-xs ${
+            keyState === 'saved'
+              ? 'bg-success/10 text-success'
+              : keyState === 'none'
+                ? 'bg-surface-3 text-ink-2'
+                : 'bg-danger/10 text-danger'
+          }`}
+        >
+          {keyState === 'saved'
+            ? t('Registered', '등록됨')
+            : keyState === 'none'
+              ? t('Not set', '설정 안 됨')
+              : t('Unavailable', '확인할 수 없음')}
+        </span>
+      </div>
+      {provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl) && (
+        <p className="mt-2 text-xs text-success">
+          {t(
+            'No API key is required for this loopback endpoint. Leave the key blank.',
+            '이 루프백 주소에는 API 키가 필요하지 않습니다. 키를 비워 두세요.',
+          )}
+        </p>
+      )}
+    </Group>
+  )
+
   return (
     <div className="space-y-4">
       <Group className="space-y-3 p-4">
@@ -408,6 +459,7 @@ export default function AiTab() {
           </Presence>
         )}
       </Group>
+      {apiKeySection}
       <Group className="space-y-4 p-4">
         <GroupHeader className="px-0 pb-0 pt-0">
           {t('AI provider', 'AI 프로바이더')}
@@ -679,54 +731,6 @@ export default function AiTab() {
             '마지막 요청과 답변 기록에 입력·출력 토큰 수를 표시합니다. 로컬에만 저장됩니다.',
           )}
         />
-      </Group>
-      <Group className="space-y-3 p-4">
-        <GroupHeader className="px-0 pb-0 pt-0">{t('API key', 'API 키')}</GroupHeader>
-        <div className="flex gap-2">
-          <Input
-            type="password"
-            className="flex-1"
-            aria-label={t('API key', 'API 키')}
-            value={keyInput}
-            onChange={(e) => setKeyInput(e.target.value)}
-            placeholder={keyState === 'saved' ? t('Saved', '저장됨') : ''}
-          />
-          <Button variant="primary" disabled={!keyInput.trim()} onClick={save}>
-            {t('Save', '저장')}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={keyState === 'none'}
-            onClick={() => setConfirmDelete(true)}
-          >
-            {t('Delete', '삭제')}
-          </Button>
-        </div>
-        <div className="mt-3">
-          <span
-            className={`rounded-md px-2 py-0.5 text-xs ${
-              keyState === 'saved'
-                ? 'bg-success/10 text-success'
-                : keyState === 'none'
-                  ? 'bg-surface-3 text-ink-2'
-                  : 'bg-danger/10 text-danger'
-            }`}
-          >
-            {keyState === 'saved'
-              ? t('Registered', '등록됨')
-              : keyState === 'none'
-                ? t('Not set', '설정 안 됨')
-                : t('Unavailable', '확인할 수 없음')}
-          </span>
-        </div>
-        {provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl) && (
-          <p className="mt-2 text-xs text-success">
-            {t(
-              'No API key is required for this loopback endpoint. Leave the key blank.',
-              '이 루프백 주소에는 API 키가 필요하지 않습니다. 키를 비워 두세요.',
-            )}
-          </p>
-        )}
       </Group>
       <details className="rounded-[14px] bg-surface ring-1 ring-separator/70">
         <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
