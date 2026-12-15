@@ -47,6 +47,14 @@ fn is_elevated_launch(args: &[String]) -> bool {
         .any(|arg| arg == "--elevated" || arg == "--admin-check")
 }
 
+fn admin_relaunch_extra(background: bool) -> &'static str {
+    if background {
+        "--background --admin-check"
+    } else {
+        "--admin-check"
+    }
+}
+
 fn wait_for_app_mutex() -> ::windows::Win32::Foundation::HANDLE {
     use ::windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
     use ::windows::Win32::System::Threading::CreateMutexW;
@@ -143,7 +151,7 @@ fn main() {
         // ProgramData copy instead of elevating the install the user launched.
         if let Ok(current) = std::env::current_exe() {
             if let Ok(target) = elevation::admin_app_for(&current) {
-                let _ = elevation::relaunch_elevated_exe(&target, "--admin-check");
+                let _ = elevation::relaunch_elevated_exe(&target, admin_relaunch_extra(background));
                 return;
             }
         }
@@ -381,5 +389,11 @@ mod tests {
         assert!(is_elevated_launch(&args(&["--admin-check"])));
         assert!(is_elevated_launch(&args(&["--elevated"])));
         assert!(!is_elevated_launch(&args(&["--background"])));
+    }
+
+    #[test]
+    fn admin_relaunch_preserves_background_only_for_autostart() {
+        assert_eq!(admin_relaunch_extra(true), "--background --admin-check");
+        assert_eq!(admin_relaunch_extra(false), "--admin-check");
     }
 }
