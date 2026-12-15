@@ -906,7 +906,7 @@ fn sse_boundary(buf: &[u8]) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize)> = None;
     for (pattern, len) in [(b"\r\n\r\n".as_slice(), 4), (b"\n\n".as_slice(), 2)] {
         if let Some(index) = find_subslice(buf, pattern) {
-            if best.map_or(true, |(current, _)| index < current) {
+            if best.is_none_or(|(current, _)| index < current) {
                 best = Some((index, len));
             }
         }

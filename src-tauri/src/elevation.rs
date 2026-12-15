@@ -625,7 +625,7 @@ pub struct DefenderStatus {
 fn normalize_path(value: &str) -> String {
     value
         .trim()
-        .trim_end_matches(|c| c == '\\' || c == '/')
+        .trim_end_matches(['\\', '/'])
         .to_ascii_lowercase()
 }
 

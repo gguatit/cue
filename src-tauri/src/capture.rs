@@ -93,6 +93,31 @@ pub fn encode_capture_crop(
         w: w as i32,
         h: h as i32,
     };
+    encode_capture_rgba(rgba, w, h, cursor, monitor, view)
+}
+
+/// Encodes a buffer that already contains only the visible region. The monitor
+/// stays in the result so highlight coordinates remain relative to the display.
+pub fn encode_capture_view(
+    rgba: Vec<u8>,
+    w: u32,
+    h: u32,
+    cursor: (i32, i32),
+    monitor: MonitorRect,
+    view: MonitorRect,
+) -> Result<Capture, String> {
+    encode_capture_rgba(rgba, w, h, cursor, monitor, view)
+}
+
+fn encode_capture_rgba(
+    rgba: Vec<u8>,
+    w: u32,
+    h: u32,
+    cursor: (i32, i32),
+    monitor: MonitorRect,
+    view: MonitorRect,
+) -> Result<Capture, String> {
+    let origin = (view.x, view.y);
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("capture")?;
     let max_edge = w.max(h) as f64;
     let scale = if max_edge > MAX_EDGE { MAX_EDGE / max_edge } else { 1.0 };
@@ -178,9 +203,17 @@ where
 }
 
 pub fn raw_capture() -> Result<(Vec<u8>, u32, u32, (i32, i32), MonitorRect), String> {
+    let (buf, w, h, cursor, monitor, _view) = raw_capture_region(None)?;
+    Ok((buf, w, h, cursor, monitor))
+}
+
+pub fn raw_capture_region(
+    crop: Option<MonitorRect>,
+) -> Result<(Vec<u8>, u32, u32, (i32, i32), MonitorRect, MonitorRect), String> {
     let ((cx, cy), mon) = cursor_monitor()?;
-    let w = mon.w;
-    let h = mon.h;
+    let view = crop.map(|c| clamp_region(mon, c)).unwrap_or(mon);
+    let w = view.w;
+    let h = view.h;
     if w <= 0 || h <= 0 || !capture_fits(w as u32, h as u32) {
         return Err("capture".into());
     }
@@ -203,7 +236,7 @@ pub fn raw_capture() -> Result<(Vec<u8>, u32, u32, (i32, i32), MonitorRect), Str
         let old = SelectObject(mem, HGDIOBJ(bmp.0));
         let selected = !old.is_invalid();
         let mut copied =
-            selected && BitBlt(mem, 0, 0, w, h, Some(screen), mon.x, mon.y, SRCCOPY).is_ok();
+            selected && BitBlt(mem, 0, 0, w, h, Some(screen), view.x, view.y, SRCCOPY).is_ok();
         let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
         if copied {
             let mut bi = BITMAPINFO {
@@ -246,8 +279,16 @@ pub fn raw_capture() -> Result<(Vec<u8>, u32, u32, (i32, i32), MonitorRect), Str
         for px in buf.chunks_exact_mut(4) {
             px.swap(0, 2);
         }
-        Ok((buf, w as u32, h as u32, (cx, cy), mon))
+        Ok((buf, w as u32, h as u32, (cx, cy), mon, view))
     }
+}
+
+fn clamp_region(monitor: MonitorRect, region: MonitorRect) -> MonitorRect {
+    let x = region.x.clamp(monitor.x, monitor.x + monitor.w.saturating_sub(1));
+    let y = region.y.clamp(monitor.y, monitor.y + monitor.h.saturating_sub(1));
+    let w = region.w.max(1).min(monitor.x + monitor.w - x);
+    let h = region.h.max(1).min(monitor.y + monitor.h - y);
+    MonitorRect { x, y, w, h }
 }
 
 #[cfg(test)]
@@ -292,6 +333,27 @@ mod tests {
     fn crop_region_fits_a_small_monitor() {
         let r = crop_region(rect(0, 0, 800, 600), (400, 300), 1600, 1000);
         assert_eq!(r, rect(0, 0, 800, 600));
+    }
+
+    #[test]
+    fn encode_capture_view_keeps_full_monitor_and_maps_cursor() {
+        let mon = rect(0, 0, 2560, 1440);
+        let view = rect(480, 220, 1600, 1000);
+        let rgba = vec![91u8; 1600 * 1000 * 4];
+        let c = encode_capture_view(rgba, 1600, 1000, (1280, 720), mon, view).unwrap();
+        assert_eq!((c.img_w, c.img_h), (1600, 1000));
+        assert_eq!((c.cursor_x, c.cursor_y), (800, 500));
+        assert_eq!(c.monitor, mon);
+        assert_eq!(c.view, view);
+    }
+
+    #[test]
+    fn clamp_region_stays_inside_monitor() {
+        let mon = rect(0, 0, 2560, 1440);
+        let r = clamp_region(mon, rect(-50, -20, 1600, 1000));
+        assert_eq!(r, rect(0, 0, 1600, 1000));
+        let r = clamp_region(mon, rect(2000, 1000, 1600, 1000));
+        assert_eq!(r, rect(2000, 1000, 560, 440));
     }
 
     #[test]

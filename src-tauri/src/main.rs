@@ -91,7 +91,7 @@ fn watch_guard(app: PathBuf) {
             }
             ticks += 1;
             // Task repair is a maintenance job; every 5 minutes is enough.
-            if ticks % 30 == 0 && elevation::is_elevated() && elevation::program_marker_exists() {
+            if ticks.is_multiple_of(30) && elevation::is_elevated() && elevation::program_marker_exists() {
                 if let Ok(exe) = std::env::current_exe() {
                     if elevation::service_running() {
                         if elevation::install_elevated_task(&exe).is_err() {

@@ -539,19 +539,50 @@ pub async fn capture_and_answer(
                 && (raw.cursor.0 - current_cursor.0).abs() <= 24
                 && (raw.cursor.1 - current_cursor.1).abs() <= 24
         });
-        let (buf, w, h, cursor, mon) = match cached {
-            Some(raw) => (raw.data, raw.w, raw.h, raw.cursor, raw.monitor),
-            None => crate::capture::raw_capture()?,
+        let (cap, cursor) = match cached {
+            Some(raw) => {
+                let region = crop.then(|| {
+                    crate::capture::crop_region(
+                        raw.monitor,
+                        raw.cursor,
+                        crate::capture::CROP_WIDTH,
+                        crate::capture::CROP_HEIGHT,
+                    )
+                });
+                (
+                    crate::capture::encode_capture_crop(
+                        raw.data,
+                        raw.w,
+                        raw.h,
+                        raw.cursor,
+                        raw.monitor,
+                        region,
+                    )?,
+                    raw.cursor,
+                )
+            }
+            None if crop => {
+                let region = crate::capture::crop_region(
+                    current_monitor,
+                    current_cursor,
+                    crate::capture::CROP_WIDTH,
+                    crate::capture::CROP_HEIGHT,
+                );
+                let (buf, w, h, cursor, mon, view) =
+                    crate::capture::raw_capture_region(Some(region))?;
+                (
+                    crate::capture::encode_capture_view(buf, w, h, cursor, mon, view)?,
+                    cursor,
+                )
+            }
+            None => {
+                let (buf, w, h, cursor, mon) = crate::capture::raw_capture()?;
+                (
+                    crate::capture::encode_capture_crop(buf, w, h, cursor, mon, None)?,
+                    cursor,
+                )
+            }
         };
-        let region = crop.then(|| {
-            crate::capture::crop_region(
-                mon,
-                cursor,
-                crate::capture::CROP_WIDTH,
-                crate::capture::CROP_HEIGHT,
-            )
-        });
-        let cap = crate::capture::encode_capture_crop(buf, w, h, cursor, mon, region)?;
         Ok::<_, String>((cap, cursor))
     })
     .await

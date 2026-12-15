@@ -50,7 +50,7 @@ fn free_bytes(path: &Path) -> Option<u64> {
 }
 
 fn enough_space(free: Option<u64>) -> bool {
-    free.map_or(true, |bytes| bytes >= UPDATE_REQUIRED_BYTES)
+    free.is_none_or(|bytes| bytes >= UPDATE_REQUIRED_BYTES)
 }
 
 pub async fn preflight(app: &AppHandle) -> Result<UpdatePreflight, String> {

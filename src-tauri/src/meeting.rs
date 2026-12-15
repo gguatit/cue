@@ -112,7 +112,7 @@ fn window_scan_cache() -> &'static Mutex<Option<WindowCache>> {
 }
 
 fn window_scan_due(last: Option<Instant>, now: Instant) -> bool {
-    last.map_or(true, |checked| now.duration_since(checked) >= WINDOW_SCAN_INTERVAL)
+    last.is_none_or(|checked| now.duration_since(checked) >= WINDOW_SCAN_INTERVAL)
 }
 
 fn cached_window_scan(

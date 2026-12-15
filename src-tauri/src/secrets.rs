@@ -37,7 +37,7 @@ pub fn delete_key(preset: &str) -> Result<(), String> {
 }
 
 pub fn has_key(preset: &str) -> Result<bool, String> {
-    Ok(matches!(get_key(preset)?, Some(_)))
+    Ok(get_key(preset)?.is_some())
 }
 
 #[cfg(test)]
