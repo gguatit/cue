@@ -178,6 +178,30 @@ if (-not (Test-Path -LiteralPath $artifactsPath)) {
   }
 }
 
+$markdownLinkFailures = 0
+$markdownFiles = @(
+  (Join-Path $Root 'README.md'),
+  (Join-Path $Root 'README.en.md')
+) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -File -Filter '*.md' | Select-Object -ExpandProperty FullName)
+foreach ($file in $markdownFiles) {
+  if (-not (Test-Path -LiteralPath $file)) { continue }
+  $text = Read-Utf8 $file
+  foreach ($match in [regex]::Matches($text, '\[[^\]]+\]\(([^)]+)\)')) {
+    $target = $match.Groups[1].Value.Trim()
+    if ($target -match '^(https?://|mailto:|#)') { continue }
+    $relative = ($target -split '#')[0].Trim()
+    if (-not $relative) { continue }
+    $resolved = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $file) $relative))
+    if (-not (Test-Path -LiteralPath $resolved)) {
+      Fail-Check "Broken local link in $(Split-Path -Leaf $file): $target"
+      $markdownLinkFailures++
+    }
+  }
+}
+if ($markdownLinkFailures -eq 0) {
+  Ok-Check 'Local Markdown links resolve'
+}
+
 if ($Remote) {
   $remoteUrl = 'https://github.com/gguatit/cue/releases/latest/download/latest.json'
   $remoteSetupName = "Cue_$($expected)_x64-setup.exe"

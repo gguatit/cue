@@ -380,7 +380,6 @@ async fn streamed_text(
             .await
         }
     };
-    drop(sink);
     match result {
         Ok(result) => {
             if let Some(id) = stream_id {
