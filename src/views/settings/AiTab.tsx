@@ -397,6 +397,16 @@ export default function AiTab() {
             )}
           </p>
         )}
+        {statusKind === 'err' && (
+          <Presence
+            show={Boolean(status)}
+            role="status"
+            live="polite"
+            className="text-xs text-danger"
+          >
+            {status}
+          </Presence>
+        )}
       </Group>
       <Group className="space-y-4 p-4">
         <GroupHeader className="px-0 pb-0 pt-0">

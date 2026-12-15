@@ -123,6 +123,7 @@ export default function SettingsHome() {
         </nav>
         <div className="mt-auto space-y-1 px-2 pt-4 text-xs text-ink-3 max-[760px]:px-0 max-[760px]:text-center">
           <div>{t('Changes are saved automatically.', '변경 사항은 자동 저장됩니다.')}</div>
+          <div>{t('Apply failures are written to the error log.', '적용 실패는 오류 기록에 남습니다.')}</div>
           <div>v{__APP_VERSION__}</div>
         </div>
       </aside>
