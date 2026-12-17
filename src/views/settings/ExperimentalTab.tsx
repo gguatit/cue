@@ -8,6 +8,7 @@ import { errorMessage, useT } from '../../i18n'
 import {
   cueAirStatus,
   isTauri,
+  publishCueAir,
   regenerateCueAir,
   setCueAir,
   showOverlay,
@@ -93,6 +94,24 @@ export default function ExperimentalTab() {
       const info = await regenerateCueAir()
       setAir(info.enabled ? info : null)
       setAirNotice(t('New QR code. Scan it again on your phone.', '새 QR 코드를 휴대폰으로 다시 스캔하세요.'))
+    } catch (error) {
+      setAirError(errorMessage(String(error)))
+    } finally {
+      setAirBusy(false)
+    }
+  }
+
+  const sendAirTest = async () => {
+    if (!isTauri()) {
+      setNotice(t('Run Cue Air inside the Cue app.', 'Cue 앱에서 Cue Air를 실행하세요.'))
+      return
+    }
+    setAirBusy(true)
+    setAirError('')
+    setAirNotice('')
+    try {
+      await publishCueAir(t('Cue Air connection test', 'Cue Air 연결 테스트'))
+      setAirNotice(t('Test answer sent. Check your phone.', '테스트 답변을 보냈습니다. 휴대폰에서 확인하세요.'))
     } catch (error) {
       setAirError(errorMessage(String(error)))
     } finally {
@@ -265,6 +284,13 @@ export default function ExperimentalTab() {
                     {airBusy
                       ? t('Restarting…', '재생성 중…')
                       : t('Regenerate server', '서버 재생성')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={airBusy}
+                    onClick={() => void sendAirTest()}
+                  >
+                    {t('Send test answer', '테스트 답변 보내기')}
                   </Button>
                   <Presence show={Boolean(airNotice)} className="text-xs text-ink-3">
                     {airNotice}

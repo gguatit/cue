@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../lib/tauri', () => ({
   isTauri: vi.fn(() => true),
+  publishCueAir: vi.fn(async () => {}),
   showOverlay: vi.fn(async () => {}),
 }))
 

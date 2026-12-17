@@ -254,6 +254,10 @@
 
       function schedule(ms) {
         clearTimeout(timer)
+        if (document.hidden) {
+          timer = null
+          return
+        }
         timer = setTimeout(poll, ms)
       }
 
@@ -263,10 +267,7 @@
           setStatus('QR 코드를 다시 스캔해 주세요.', 'bad')
           return
         }
-        if (document.hidden) {
-          schedule(1000)
-          return
-        }
+        if (document.hidden) return
         try {
           const response = await fetch('/api/latest?token=' + encodeURIComponent(token), {
             cache: 'no-store',
