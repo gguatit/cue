@@ -89,7 +89,7 @@ describe('runStartup shortcut check', () => {
     expect(mocks.setShortcut).toHaveBeenCalledWith('Control+Alt+Super', true, 'left')
     expect(mocks.setFreeShortcut).toHaveBeenCalledWith(false, 'right')
     expect(mocks.setMouseTrigger).toHaveBeenCalledWith(useSettings.getState().mouse)
-    expect(mocks.setPredictive).toHaveBeenCalledWith(false)
+    expect(mocks.setPredictive).toHaveBeenCalledWith(false, false)
     expect(mocks.setOverlayPrewarm).toHaveBeenCalledWith(false)
   })
 

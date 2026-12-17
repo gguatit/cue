@@ -77,7 +77,8 @@ export const onGestureTest = (handler: (event: GestureTestEvent) => void) =>
   listenEvent<GestureTestEvent>('gesture-test', (event) => handler(event.payload))
 export const setOverlayPrewarm = (enabled: boolean) =>
   invoke<void>('set_overlay_prewarm', { enabled })
-export const setPredictive = (enabled: boolean) => invoke<void>('set_predictive', { enabled })
+export const setPredictive = (enabled: boolean, crop = false) =>
+  invoke<void>('set_predictive', { enabled, crop })
 export interface CueAirInfo {
   enabled: boolean
   url: string

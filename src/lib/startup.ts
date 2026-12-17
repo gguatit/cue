@@ -98,9 +98,10 @@ export async function runStartup(): Promise<void> {
     useAnswer.getState().logError('shortcut'),
   )
   await setMouseTrigger(s.mouse).catch(() => useAnswer.getState().logError('gesture'))
-  await setPredictive(s.experimental.enabled && s.experimental.predictive).catch(() =>
-    useAnswer.getState().logError('gesture'),
-  )
+  await setPredictive(
+    s.experimental.enabled && s.experimental.predictive,
+    s.privacy.crop,
+  ).catch(() => useAnswer.getState().logError('gesture'))
   await setCueAir(s.experimental.enabled && s.experimental.cueAir).catch(() =>
     useAnswer.getState().logError('air'),
   )
@@ -126,7 +127,10 @@ useSettings.subscribe((state, prev) => {
   }
   const predictive = state.experimental.enabled && state.experimental.predictive
   const prevPredictive = prev.experimental.enabled && prev.experimental.predictive
-  if (predictive !== prevPredictive) void setPredictive(predictive).catch(() => {})
+  const cropChanged = predictive && state.privacy.crop !== prev.privacy.crop
+  if (predictive !== prevPredictive || cropChanged) {
+    void setPredictive(predictive, state.privacy.crop).catch(() => {})
+  }
   const cueAir = state.experimental.enabled && state.experimental.cueAir
   const prevCueAir = prev.experimental.enabled && prev.experimental.cueAir
   if (cueAir !== prevCueAir) void setCueAir(cueAir).catch(() => {})

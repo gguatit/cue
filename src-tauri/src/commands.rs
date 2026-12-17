@@ -10,6 +10,8 @@ pub struct RawCapture {
     pub h: u32,
     pub cursor: (i32, i32),
     pub monitor: crate::capture::MonitorRect,
+    pub view: crate::capture::MonitorRect,
+    pub cropped: bool,
     pub at: std::time::Instant,
 }
 
@@ -20,6 +22,7 @@ pub struct AppState {
     pub capture_in_flight: AtomicBool,
     pub last_capture: Mutex<Option<(i32, i32, crate::capture::MonitorRect)>>,
     pub pre_capture: Mutex<Option<RawCapture>>,
+    pub pre_capture_crop: AtomicBool,
     pub cancel: tokio::sync::watch::Sender<u64>,
     pub content_protection: AtomicBool,
     pub overlay_state: Mutex<OverlayDelivery>,
@@ -48,6 +51,7 @@ impl Default for AppState {
             capture_in_flight: AtomicBool::new(false),
             last_capture: Mutex::new(None),
             pre_capture: Mutex::new(None),
+            pre_capture_crop: AtomicBool::new(false),
             cancel,
             content_protection: AtomicBool::new(true),
             overlay_state: Mutex::new(OverlayDelivery::default()),
@@ -463,7 +467,19 @@ pub fn warm_capture(app: &tauri::AppHandle) {
     {
         return;
     }
-    let Ok((data, w, h, cursor, monitor)) = crate::capture::raw_capture() else {
+    let crop = state.pre_capture_crop.load(Ordering::Relaxed);
+    let Ok((cursor, monitor)) = crate::capture::cursor_monitor() else {
+        return;
+    };
+    let region = crop.then(|| {
+        crate::capture::crop_region(
+            monitor,
+            cursor,
+            crate::capture::CROP_WIDTH,
+            crate::capture::CROP_HEIGHT,
+        )
+    });
+    let Ok((data, w, h, cursor, monitor, view)) = crate::capture::raw_capture_region(region) else {
         return;
     };
     let Ok(mut slot) = state.pre_capture.lock() else {
@@ -475,8 +491,22 @@ pub fn warm_capture(app: &tauri::AppHandle) {
         h,
         cursor,
         monitor,
+        view,
+        cropped: crop,
         at: std::time::Instant::now(),
     });
+}
+
+fn cache_shape_matches(
+    raw: &RawCapture,
+    crop: bool,
+    monitor: crate::capture::MonitorRect,
+    cursor: (i32, i32),
+) -> bool {
+    raw.cropped == crop
+        && raw.monitor == monitor
+        && (raw.cursor.0 - cursor.0).abs() <= 24
+        && (raw.cursor.1 - cursor.1).abs() <= 24
 }
 
 #[tauri::command]
@@ -534,21 +564,22 @@ pub async fn capture_and_answer(
     let (cap, cursor) = tauri::async_runtime::spawn_blocking(move || {
         let (current_cursor, current_monitor) = crate::capture::cursor_monitor()?;
         let cached = cached.filter(|raw| {
-            raw.monitor == current_monitor
-                && raw.at.elapsed() < std::time::Duration::from_millis(2500)
-                && (raw.cursor.0 - current_cursor.0).abs() <= 24
-                && (raw.cursor.1 - current_cursor.1).abs() <= 24
+            raw.at.elapsed() < std::time::Duration::from_millis(2500)
+                && cache_shape_matches(raw, crop, current_monitor, current_cursor)
         });
         let (cap, cursor) = match cached {
+            Some(raw) if raw.cropped => {
+                let cap = crate::capture::encode_capture_view(
+                    raw.data,
+                    raw.w,
+                    raw.h,
+                    raw.cursor,
+                    raw.monitor,
+                    raw.view,
+                )?;
+                (cap, raw.cursor)
+            }
             Some(raw) => {
-                let region = crop.then(|| {
-                    crate::capture::crop_region(
-                        raw.monitor,
-                        raw.cursor,
-                        crate::capture::CROP_WIDTH,
-                        crate::capture::CROP_HEIGHT,
-                    )
-                });
                 (
                     crate::capture::encode_capture_crop(
                         raw.data,
@@ -556,7 +587,7 @@ pub async fn capture_and_answer(
                         raw.h,
                         raw.cursor,
                         raw.monitor,
-                        region,
+                        None,
                     )?,
                     raw.cursor,
                 )
@@ -1365,7 +1396,14 @@ pub fn set_overlay_prewarm(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_predictive(enabled: bool) -> Result<(), String> {
+pub fn set_predictive(
+    state: State<'_, AppState>,
+    enabled: bool,
+    crop: Option<bool>,
+) -> Result<(), String> {
+    if let Some(crop) = crop {
+        state.pre_capture_crop.store(crop, Ordering::Relaxed);
+    }
     crate::shortcut::set_predictive(enabled)
 }
 
@@ -2346,5 +2384,23 @@ mod tests {
     fn verifier_ignores_primary_extra_parameters() {
         let provider = verify_provider("openai", "https://api.openai.com/v1", "gpt-4o-mini", "key");
         assert_eq!(provider.extra, "");
+    }
+
+    #[test]
+    fn precapture_cache_requires_matching_crop_and_cursor() {
+        let monitor = crate::capture::MonitorRect { x: 0, y: 0, w: 1920, h: 1080 };
+        let raw = RawCapture {
+            data: Vec::new(),
+            w: 1920,
+            h: 1080,
+            cursor: (100, 100),
+            monitor,
+            view: monitor,
+            cropped: false,
+            at: std::time::Instant::now(),
+        };
+        assert!(cache_shape_matches(&raw, false, monitor, (110, 100)));
+        assert!(!cache_shape_matches(&raw, true, monitor, (100, 100)));
+        assert!(!cache_shape_matches(&raw, false, monitor, (125, 100)));
     }
 }
