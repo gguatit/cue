@@ -9,6 +9,7 @@ import {
 import { useAnswer } from '../../stores/answer'
 import { CAMOUFLAGE_COMPONENTS } from '../../components/camouflage'
 import alyacIconUrl from '../../assets/alyac-icon.ico'
+import cueIconUrl from '../../../src-tauri/icons/128x128.png'
 import { Button, Group, GroupHeader, Row, Select, Toggle } from '../../components/ui'
 import { blinkAnswer, blinkBrightness, showOverlay } from '../../lib/tauri'
 import { setTrayForMode } from '../../lib/trayDisplay'
@@ -17,6 +18,7 @@ import { t, useT } from '../../i18n'
 function Preview({ name, size = 16 }: { name: string; size?: number }) {
   if (name === 'char') return <span className="text-xs font-bold">{t('A', 'A')}</span>
   if (name === 'alyac') return <img src={alyacIconUrl} alt="" width={size} height={size} />
+  if (name === 'cue') return <img src={cueIconUrl} alt="" width={size} height={size} />
   const Icon = CAMOUFLAGE_COMPONENTS[name]
   return Icon ? <Icon size={size} /> : <span className="text-xs">?</span>
 }

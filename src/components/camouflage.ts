@@ -1,10 +1,33 @@
-import { BatteryMedium, Bell, Clock, Cloud, Download, Lock, RefreshCw, Shield, Volume2, Wifi } from 'lucide-react'
+import {
+  BatteryCharging,
+  BatteryMedium,
+  Bell,
+  Bluetooth,
+  Clock,
+  Cloud,
+  Download,
+  Lock,
+  Mic,
+  Monitor,
+  Printer,
+  RefreshCw,
+  Shield,
+  Usb,
+  Volume2,
+  Wifi,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export const CAMOUFLAGE_COMPONENTS: Record<string, LucideIcon> = {
   'battery-medium': BatteryMedium,
+  'battery-charging': BatteryCharging,
   'volume-2': Volume2,
   wifi: Wifi,
+  bluetooth: Bluetooth,
+  monitor: Monitor,
+  printer: Printer,
+  mic: Mic,
+  usb: Usb,
   clock: Clock,
   shield: Shield,
   download: Download,

@@ -7,7 +7,8 @@ import {
 } from '../lib/shortcutKeys'
 
 export const CAMOUFLAGE_ICONS = [
-  'alyac', 'battery-medium', 'volume-2', 'wifi', 'clock', 'shield',
+  'alyac', 'cue', 'battery-medium', 'battery-charging', 'volume-2', 'wifi',
+  'bluetooth', 'monitor', 'printer', 'mic', 'usb', 'clock', 'shield',
   'download', 'cloud', 'lock', 'refresh-cw', 'bell',
 ]
 const TRAY_GLYPHS = ['char', ...CAMOUFLAGE_ICONS]

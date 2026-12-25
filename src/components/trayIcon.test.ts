@@ -2,12 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { answerGlyph } from './trayIcon'
 import { CAMOUFLAGE_COMPONENTS } from './camouflage'
 import { CAMOUFLAGE_SVGS } from './camouflageSvg'
+import { CAMOUFLAGE_ICONS } from '../stores/settings'
 
 describe('camouflage icons', () => {
   it('keeps the static tray markup in sync with the UI icons', () => {
     expect(Object.keys(CAMOUFLAGE_SVGS).sort()).toEqual(
       Object.keys(CAMOUFLAGE_COMPONENTS).sort(),
     )
+  })
+
+  it('offers the Cue logo and renderable icons for every choice', () => {
+    expect(CAMOUFLAGE_ICONS).toContain('cue')
+    for (const name of CAMOUFLAGE_ICONS) {
+      if (name === 'alyac' || name === 'cue') continue
+      expect(CAMOUFLAGE_COMPONENTS[name], name).toBeDefined()
+      expect(CAMOUFLAGE_SVGS[name], name).toBeDefined()
+    }
   })
 })
 

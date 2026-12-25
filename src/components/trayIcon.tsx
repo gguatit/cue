@@ -1,6 +1,9 @@
 import { CAMOUFLAGE_SVGS } from './camouflageSvg'
 import { slotFor } from '../lib/answer'
 import alyacIconUrl from '../assets/alyac-icon.ico'
+import cueIconUrl from '../../src-tauri/icons/128x128.png'
+
+const ASSET_ICONS: Record<string, string> = { alyac: alyacIconUrl, cue: cueIconUrl }
 
 export interface TrayIconSpec {
   rgba: number[]
@@ -13,16 +16,16 @@ const cache = new Map<string, Promise<HTMLImageElement>>()
 
 function iconImage(name: string): Promise<HTMLImageElement> | null {
   const inner = CAMOUFLAGE_SVGS[name]
-  if (!inner && name !== 'alyac') return null
+  const asset = ASSET_ICONS[name]
+  if (!inner && !asset) return null
   let p = cache.get(name)
   if (!p) {
     const src =
-      name === 'alyac'
-        ? alyacIconUrl
-        : 'data:image/svg+xml;charset=utf-8,' +
-          encodeURIComponent(
-            `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`,
-          )
+      asset ??
+      'data:image/svg+xml;charset=utf-8,' +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`,
+        )
     p = new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image()
       img.onload = () => resolve(img)
@@ -54,7 +57,7 @@ export async function renderTrayIcon(choice: string | null, glyph: string | null
     if (p) {
       try {
         const img = await p
-        const size = glyph === 'alyac' ? 26 : 18
+        const size = ASSET_ICONS[glyph] ? 26 : 18
         const off = (32 - size) / 2
         ctx.drawImage(img, off, off, size, size)
       } catch {

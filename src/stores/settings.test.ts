@@ -28,6 +28,18 @@ describe('mergeSettings', () => {
     expect(merged.updates.autoCheck).toBe(true)
   })
 
+  it('keeps the Cue logo and new camouflage tray icons', () => {
+    const merged = mergeSettings({
+      trayIcons: {
+        idle: 'cue',
+        byAnswer: { '1': 'bluetooth', '2': 'monitor', '3': 'printer', '4': 'mic', '5': 'usb' },
+      },
+    })
+    expect(merged.trayIcons.idle).toBe('cue')
+    expect(merged.trayIcons.byAnswer['1']).toBe('bluetooth')
+    expect(merged.trayIcons.byAnswer['5']).toBe('usb')
+  })
+
   it('repairs an all-off display and duplicate shortcuts', () => {
     expect(mergeSettings({ display: { tray: false } }).display.tray).toBe(true)
     const duplicate = mergeSettings({
