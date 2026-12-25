@@ -21,14 +21,18 @@ fn virtual_key(name: &str) -> VIRTUAL_KEY {
     }
 }
 
-/// Maps an answer label to the number of LED blinks (A..E / 1..5 / ①..⑤ -> 1..5).
+/// Maps an answer label to the number of LED blinks (A..I / 1..9 / ①..⑨ -> 1..9).
 pub fn blinks_for(answer: &str) -> Option<u32> {
-    let c = answer.trim().chars().next()?;
-    match c {
-        'A'..='E' => Some(c as u32 - 'A' as u32 + 1),
-        'a'..='e' => Some(c as u32 - 'a' as u32 + 1),
-        '1'..='5' => Some(c as u32 - '0' as u32),
-        '①'..='⑤' => Some(c as u32 - '①' as u32 + 1),
+    let trimmed = answer.trim();
+    let first = trimmed.chars().next()?;
+    if first.is_ascii_digit() {
+        let digits: String = trimmed.chars().take_while(char::is_ascii_digit).collect();
+        return digits.parse::<u32>().ok().filter(|n| (1..=9).contains(n));
+    }
+    match first {
+        'A'..='I' => Some(first as u32 - 'A' as u32 + 1),
+        'a'..='i' => Some(first as u32 - 'a' as u32 + 1),
+        '①'..='⑨' => Some(first as u32 - '①' as u32 + 1),
         _ => None,
     }
 }
@@ -126,6 +130,8 @@ mod tests {
     fn maps_letters() {
         assert_eq!(blinks_for("A"), Some(1));
         assert_eq!(blinks_for("E"), Some(5));
+        assert_eq!(blinks_for("F"), Some(6));
+        assert_eq!(blinks_for("I"), Some(9));
         assert_eq!(blinks_for("b"), Some(2));
     }
 
@@ -133,7 +139,10 @@ mod tests {
     fn maps_digits_and_circled_digits() {
         assert_eq!(blinks_for("1"), Some(1));
         assert_eq!(blinks_for("5"), Some(5));
+        assert_eq!(blinks_for("6"), Some(6));
+        assert_eq!(blinks_for("9"), Some(9));
         assert_eq!(blinks_for("③"), Some(3));
+        assert_eq!(blinks_for("⑨"), Some(9));
     }
 
     #[test]
@@ -146,7 +155,9 @@ mod tests {
     fn rejects_unknown_labels() {
         assert_eq!(blinks_for(""), None);
         assert_eq!(blinks_for("?"), None);
-        assert_eq!(blinks_for("F"), None);
+        assert_eq!(blinks_for("J"), None);
         assert_eq!(blinks_for("0"), None);
+        assert_eq!(blinks_for("10"), None);
+        assert_eq!(blinks_for("⑩"), None);
     }
 }

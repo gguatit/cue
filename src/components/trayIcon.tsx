@@ -1,5 +1,5 @@
 import { CAMOUFLAGE_SVGS } from './camouflageSvg'
-import { slotFor } from '../lib/answer'
+import { MAX_ANSWER_SLOTS, slotFor } from '../lib/answer'
 import alyacIconUrl from '../assets/alyac-icon.ico'
 import cueIconUrl from '../../src-tauri/icons/128x128.png'
 
@@ -71,10 +71,11 @@ export async function renderTrayIcon(choice: string | null, glyph: string | null
 
 export function answerGlyph(
   label: string,
-  settings: { byAnswer: Record<string, string> },
+  settings: { byAnswer: Record<string, string>; count?: number },
 ): { choice: string | null; glyph: string | null } {
   const slot = slotFor(label)
-  const mapping = slot ? settings.byAnswer[String(slot)] : undefined
+  const limit = settings.count ?? MAX_ANSWER_SLOTS
+  const mapping = slot && slot <= limit ? settings.byAnswer[String(slot)] : undefined
   if (mapping && mapping !== 'char') return { choice: null, glyph: mapping }
   return { choice: label, glyph: null }
 }

@@ -267,7 +267,7 @@ AnswerPayload
 `src/stores/settings.ts`는 zustand persist를 사용합니다.
 
 - 저장 키: `cue-settings`
-- 현재 버전: **29**
+- 현재 버전: **30**
 - `defaults` + `mergeSettings` + `version`을 함께 올려 마이그레이션합니다.
 
 주요 설정:

@@ -31,7 +31,12 @@ describe('answerGlyph', () => {
   it('resolves circled digits to their slot', () => {
     expect(answerGlyph('③', { byAnswer: { '3': 'bell' } })).toEqual({ choice: null, glyph: 'bell' })
   })
-  it('falls back to text for labels outside A-E/1-5', () => {
+  it('uses configured slots above five when the answer count allows them', () => {
+    expect(answerGlyph('F', { byAnswer: { '6': 'wifi' }, count: 6 })).toEqual({ choice: null, glyph: 'wifi' })
+    expect(answerGlyph('F', { byAnswer: { '6': 'wifi' }, count: 5 })).toEqual({ choice: 'F', glyph: null })
+  })
+  it('falls back to text for labels outside A-I/1-9', () => {
     expect(answerGlyph('?', { byAnswer: { '1': 'wifi' } })).toEqual({ choice: '?', glyph: null })
+    expect(answerGlyph('J', { byAnswer: { '9': 'wifi' }, count: 9 })).toEqual({ choice: 'J', glyph: null })
   })
 })

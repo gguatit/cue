@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import {
   CAMOUFLAGE_ICONS,
+  MAX_TRAY_ANSWERS,
+  MIN_TRAY_ANSWERS,
   useSettings,
   type DisplayMode,
   type LedKey,
@@ -66,6 +68,7 @@ export default function ModeTab() {
   const setLedKey = useSettings((s) => s.setLedKey)
   const trayIcons = useSettings((s) => s.trayIcons)
   const setTrayIcon = useSettings((s) => s.setTrayIcon)
+  const setTrayAnswerCount = useSettings((s) => s.setTrayAnswerCount)
   const resetTrayIcons = useSettings((s) => s.resetTrayIcons)
   const [rejected, setRejected] = useState(false)
 
@@ -98,6 +101,10 @@ export default function ModeTab() {
     ).catch((e) => void useAnswer.getState().logError(typeof e === 'string' && e ? e : 'parse'))
   const pick = (slot: string, value: string) => {
     setTrayIcon(slot, value)
+    refreshTray()
+  }
+  const changeAnswerCount = (next: number) => {
+    setTrayAnswerCount(next)
     refreshTray()
   }
 
@@ -241,8 +248,8 @@ export default function ModeTab() {
               </div>
               <p className="mt-2 text-xs leading-relaxed text-ink-3">
                 {t(
-                  'A–E blinks 1–5 times. Invisible to screen capture; pick a key your keyboard has an LED for.',
-                  'A~E는 1~5회 깜빡입니다. 화면 캡처에 잡히지 않습니다. 키보드에 실제 LED가 있는 키를 고르세요.',
+                  'A–I blinks 1–9 times. Invisible to screen capture; pick a key your keyboard has an LED for.',
+                  'A~I는 1~9회 깜빡입니다. 화면 캡처에 잡히지 않습니다. 키보드에 실제 LED가 있는 키를 고르세요.',
                 )}
               </p>
             </div>
@@ -256,8 +263,8 @@ export default function ModeTab() {
               </Button>
               <p className="mt-2 text-xs leading-relaxed text-ink-3">
                 {t(
-                  'A–E dims the screen 1–5 times. Uses the monitor backlight when available, otherwise gamma dimming. Not captured by most screen recorders.',
-                  'A~E는 화면을 1~5회 어둡게 했다가 밝힙니다. 모니터 밝기 제어를 우선 사용하고, 지원하지 않으면 감마 디밍을 씁니다. 대부분의 화면 녹화에 잡히지 않습니다.',
+                  'A–I dims the screen 1–9 times. Uses the monitor backlight when available, otherwise gamma dimming. Not captured by most screen recorders.',
+                  'A~I는 화면을 1~9회 어둡게 했다가 밝힙니다. 모니터 밝기 제어를 우선 사용하고, 지원하지 않으면 감마 디밍을 씁니다. 대부분의 화면 녹화에 잡히지 않습니다.',
                 )}
               </p>
             </div>
@@ -267,12 +274,37 @@ export default function ModeTab() {
       <Group>
         <GroupHeader>{t('Tray camouflage icons', '트레이 위장 아이콘')}</GroupHeader>
         <div className="p-4">
-        <p className="mb-3 text-xs text-ink-3">
-          {t(
-            'Pick an icon per answer, or show the answer letter.',
-            '답마다 아이콘을 지정하거나 답 문자를 그대로 표시할 수 있습니다.',
-          )}
-        </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-ink-3">
+            {t(
+              'Pick an icon per answer, or show the answer letter.',
+              '답마다 아이콘을 지정하거나 답 문자를 그대로 표시할 수 있습니다.',
+            )}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-ink-2" aria-live="polite">
+              {t('Answers', '답안수')} {trayIcons.count}
+            </span>
+            <button
+              type="button"
+              aria-label={t('Fewer answers', '답안 수 줄이기')}
+              disabled={trayIcons.count <= MIN_TRAY_ANSWERS}
+              onClick={() => changeAnswerCount(trayIcons.count - 1)}
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-surface-2 text-sm text-ink-2 ring-1 ring-separator/70 transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-label={t('More answers', '답안 수 늘리기')}
+              disabled={trayIcons.count >= MAX_TRAY_ANSWERS}
+              onClick={() => changeAnswerCount(trayIcons.count + 1)}
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-surface-2 text-sm text-ink-2 ring-1 ring-separator/70 transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        </div>
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs text-ink-2">
             <span className="w-24">{t('Idle', '평소')}</span>
@@ -282,7 +314,7 @@ export default function ModeTab() {
               onChange={(v) => pick('idle', v)}
             />
           </div>
-          {['1', '2', '3', '4', '5'].map((slot, i) => (
+          {Array.from({ length: trayIcons.count }, (_, i) => String(i + 1)).map((slot, i) => (
             <div key={slot} className="flex items-center gap-2 text-xs text-ink-2">
               <span className="w-24">
                 {t('Option', '보기')} {String.fromCharCode(65 + i)} ({i + 1})

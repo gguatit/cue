@@ -62,16 +62,16 @@ export const SECTIONS: HelpSection[] = [
         '트레이 아이콘, 커서 근처 오버레이 배지, 전체 화면 플래시, 키보드 LED, 화면 밝기 — 다섯 가지 모드가 있습니다. 표시 탭에서 각각 켜고 끌 수 있습니다.',
       ],
       [
-        'Keyboard LED mode blinks the chosen LED 1–5 times for A–E. It is invisible to screen capture; pick a key your keyboard has an LED for.',
-        '키보드 LED 모드는 A~E를 고른 LED로 1~5회 깜빡입니다. 화면 캡처에 잡히지 않습니다. 키보드에 실제 LED가 있는 키를 고르세요.',
+        'Keyboard LED mode blinks the chosen LED 1–9 times for A–I. It is invisible to screen capture; pick a key your keyboard has an LED for.',
+        '키보드 LED 모드는 A~I를 고른 LED로 1~9회 깜빡입니다. 화면 캡처에 잡히지 않습니다. 키보드에 실제 LED가 있는 키를 고르세요.',
       ],
       [
         'The LED returns to its original state after blinking. If the exam window runs as administrator, Windows may block the toggles.',
         '깜빡임이 끝나면 LED는 원래 상태로 돌아갑니다. 시험 창이 관리자 권한으로 실행 중이면 Windows가 토글을 막을 수 있습니다.',
       ],
       [
-        'Screen brightness dims and restores the display 1–5 times for A–E. It uses the monitor backlight when available and gamma dimming otherwise, so it is invisible to most screen recorders but visible to people and cameras.',
-        '화면 밝기 모드는 A~E를 1~5회 어둡게 했다가 밝힙니다. 모니터 밝기 제어를 우선 사용하고 지원하지 않으면 감마 디밍을 씁니다. 대부분의 화면 녹화에는 잡히지 않지만 사람과 카메라에는 보입니다.',
+        'Screen brightness dims and restores the display 1–9 times for A–I. It uses the monitor backlight when available and gamma dimming otherwise, so it is invisible to most screen recorders but visible to people and cameras.',
+        '화면 밝기 모드는 A~I를 1~9회 어둡게 했다가 밝힙니다. 모니터 밝기 제어를 우선 사용하고 지원하지 않으면 감마 디밍을 씁니다. 대부분의 화면 녹화에는 잡히지 않지만 사람과 카메라에는 보입니다.',
       ],
       [
         'At least one mode must stay on. Flash duration is adjustable (0.3–3 s).',
@@ -91,12 +91,12 @@ export const SECTIONS: HelpSection[] = [
         '평소 아이콘은 배터리·볼륨·와이파이 같은 평범한 시스템 아이콘처럼 보입니다.',
       ],
       [
-        'In the Display tab you can map each answer slot (1–5 → A–E) to a different camouflage icon.',
-        '표시 탭에서 답 슬롯(1–5 → A–E)마다 다른 위장 아이콘을 지정할 수 있습니다.',
+        'In the Display tab you can map each answer slot (1–9 → A–I) to a different camouflage icon.',
+        '표시 탭에서 답 슬롯(1–9 → A–I)마다 다른 위장 아이콘을 지정할 수 있습니다.',
       ],
       [
         'Choosing the "answer character" option shows the letter itself instead of an icon.',
-        '"답 문자"를 고르면 아이콘 대신 A–E 글자 자체가 표시됩니다.',
+        '"답 문자"를 고르면 아이콘 대신 A–I 글자 자체가 표시됩니다.',
       ],
     ],
   },

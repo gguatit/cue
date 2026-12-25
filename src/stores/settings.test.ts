@@ -36,8 +36,22 @@ describe('mergeSettings', () => {
       },
     })
     expect(merged.trayIcons.idle).toBe('cue')
+    expect(merged.trayIcons.count).toBe(5)
     expect(merged.trayIcons.byAnswer['1']).toBe('bluetooth')
     expect(merged.trayIcons.byAnswer['5']).toBe('usb')
+  })
+
+  it('clamps the tray answer count and accepts slots above five', () => {
+    const merged = mergeSettings({
+      trayIcons: { count: 7, byAnswer: { '6': 'wifi', '7': 'mic', '10': 'bell' } },
+    })
+    expect(merged.trayIcons.count).toBe(7)
+    expect(merged.trayIcons.byAnswer['6']).toBe('wifi')
+    expect(merged.trayIcons.byAnswer['7']).toBe('mic')
+    expect(merged.trayIcons.byAnswer['10']).toBeUndefined()
+    expect(mergeSettings({ trayIcons: { count: 1 } }).trayIcons.count).toBe(2)
+    expect(mergeSettings({ trayIcons: { count: 99 } }).trayIcons.count).toBe(9)
+    expect(mergeSettings({ trayIcons: { count: 4.6 } }).trayIcons.count).toBe(5)
   })
 
   it('repairs an all-off display and duplicate shortcuts', () => {
@@ -329,14 +343,23 @@ describe('display duration setters', () => {
 
 describe('setTrayIcon', () => {
   it('updates the idle icon without touching answer slots', () => {
-    useSettings.setState({ trayIcons: { idle: 'battery-medium', byAnswer: { '1': 'char' } } })
+    useSettings.setState({ trayIcons: { idle: 'battery-medium', count: 5, byAnswer: { '1': 'char' } } })
     useSettings.getState().setTrayIcon('idle', 'wifi')
-    expect(useSettings.getState().trayIcons).toEqual({ idle: 'wifi', byAnswer: { '1': 'char' } })
+    expect(useSettings.getState().trayIcons).toEqual({ idle: 'wifi', count: 5, byAnswer: { '1': 'char' } })
   })
   it('updates an answer slot', () => {
-    useSettings.setState({ trayIcons: { idle: 'battery-medium', byAnswer: { '1': 'char' } } })
+    useSettings.setState({ trayIcons: { idle: 'battery-medium', count: 5, byAnswer: { '1': 'char' } } })
     useSettings.getState().setTrayIcon('1', 'clock')
-    expect(useSettings.getState().trayIcons).toEqual({ idle: 'battery-medium', byAnswer: { '1': 'clock' } })
+    expect(useSettings.getState().trayIcons).toEqual({ idle: 'battery-medium', count: 5, byAnswer: { '1': 'clock' } })
+  })
+  it('changes the answer count within bounds', () => {
+    useSettings.setState({ trayIcons: { idle: 'battery-medium', count: 5, byAnswer: { '1': 'char' } } })
+    useSettings.getState().setTrayAnswerCount(8)
+    expect(useSettings.getState().trayIcons.count).toBe(8)
+    useSettings.getState().setTrayAnswerCount(1)
+    expect(useSettings.getState().trayIcons.count).toBe(2)
+    useSettings.getState().setTrayAnswerCount(99)
+    expect(useSettings.getState().trayIcons.count).toBe(9)
   })
 })
 

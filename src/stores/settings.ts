@@ -5,6 +5,10 @@ import {
   shortcutConflicts,
   type MouseButton,
 } from '../lib/shortcutKeys'
+import { MAX_ANSWER_SLOTS } from '../lib/answer'
+
+export const MIN_TRAY_ANSWERS = 2
+export const MAX_TRAY_ANSWERS = MAX_ANSWER_SLOTS
 
 export const CAMOUFLAGE_ICONS = [
   'alyac', 'cue', 'battery-medium', 'battery-charging', 'volume-2', 'wifi',
@@ -74,7 +78,7 @@ export interface Settings {
     textPosition: TextPosition
   }
   led: { key: LedKey }
-  trayIcons: { idle: string; byAnswer: Record<string, string> }
+  trayIcons: { idle: string; count: number; byAnswer: Record<string, string> }
   provider: {
     preset: string
     baseUrl: string
@@ -128,6 +132,7 @@ interface Actions {
   setTextPosition: (position: TextPosition) => void
   setLedKey: (key: LedKey) => void
   setTrayIcon: (slot: string, value: string) => void
+  setTrayAnswerCount: (count: number) => void
   resetTrayIcons: () => void
   setProvider: (patch: Partial<Settings['provider']>) => void
   setAnswer: (patch: Partial<Settings['answer']>) => void
@@ -172,7 +177,7 @@ export const defaults: Settings = {
     textPosition: 'bottom-right',
   },
   led: { key: 'caps' },
-  trayIcons: { idle: 'battery-medium', byAnswer: { '1': 'char', '2': 'char', '3': 'char', '4': 'char', '5': 'char' } },
+  trayIcons: { idle: 'battery-medium', count: 5, byAnswer: { '1': 'char', '2': 'char', '3': 'char', '4': 'char', '5': 'char' } },
   provider: {
     preset: 'opencode',
     baseUrl: PRESETS.opencode.baseUrl,
@@ -301,10 +306,11 @@ export function mergeSettings(persisted: unknown): Settings {
     led: { key: oneOf(p.led?.key, ['scroll', 'caps', 'num'] as const, 'caps') },
     trayIcons: {
       idle: oneOf(p.trayIcons?.idle, TRAY_GLYPHS, defaults.trayIcons.idle),
+      count: int(p.trayIcons?.count, MIN_TRAY_ANSWERS, MAX_TRAY_ANSWERS, defaults.trayIcons.count),
       byAnswer: Object.fromEntries(
         Object.entries({ ...defaults.trayIcons.byAnswer, ...(p.trayIcons?.byAnswer ?? {}) })
-          .filter(([k, v]) => /^[1-5]$/.test(k) && TRAY_GLYPHS.includes(v))
-          .slice(0, 5),
+          .filter(([k, v]) => /^[1-9]$/.test(k) && Number(k) <= MAX_ANSWER_SLOTS && TRAY_GLYPHS.includes(v))
+          .slice(0, MAX_ANSWER_SLOTS),
       ) as Record<string, string>,
     },
     provider,
@@ -434,6 +440,16 @@ export const useSettings = create<Settings & Actions>()(
               ? { ...s.trayIcons, idle: value }
               : { ...s.trayIcons, byAnswer: { ...s.trayIcons.byAnswer, [slot]: value } },
         })),
+      setTrayAnswerCount: (count) =>
+        set((s) => ({
+          trayIcons: {
+            ...s.trayIcons,
+            count: Math.min(
+              MAX_TRAY_ANSWERS,
+              Math.max(MIN_TRAY_ANSWERS, Number.isFinite(count) ? Math.trunc(count) : s.trayIcons.count),
+            ),
+          },
+        })),
       resetTrayIcons: () => set({ trayIcons: structuredClone(defaults.trayIcons) }),
       setProvider: (patch) =>
         set((s) => {
@@ -452,7 +468,7 @@ export const useSettings = create<Settings & Actions>()(
     }),
     {
       name: 'cue-settings',
-      version: 29,
+      version: 30,
       migrate: (persisted) => mergeSettings(persisted),
       merge: mergePersisted,
     },

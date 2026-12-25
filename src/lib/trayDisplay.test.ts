@@ -88,7 +88,7 @@ describe('setTrayForMode', () => {
     mocks.setTrayVisible.mockClear()
     useSettings.setState({
       language: 'ko',
-      trayIcons: { idle: 'battery-medium', byAnswer: { '2': 'wifi' } },
+      trayIcons: { idle: 'battery-medium', count: 5, byAnswer: { '2': 'wifi' } },
       display: { tray: true, overlay: true, flash: false, led: false, brightness: false, flashMs: 800, badgeMs: 8000, textMs: 12000, textPosition: 'bottom-right' },
     })
   })
