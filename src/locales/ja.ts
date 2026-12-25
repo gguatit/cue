@@ -594,6 +594,13 @@ const messages: Record<string, string> = {
   "Windows excludes Cue windows from capture": "Windows が Cue のウィンドウをキャプチャから除外します",
   "Works from any install folder. Cue keeps a protected copy for administrator mode. Asks for UAC once, then restarts Cue elevated and registers a highest-privilege logon task so it starts without another prompt. A normal Task Manager kill is denied, and a killed Cue is restarted within seconds. The CueWatchdog service runs as SYSTEM, so even an administrator killing the watchdog only delays it by about five seconds.": "任意のインストール フォルダーから動作します。Cue は管理者モード用の保護されたコピーを保持します。UAC を一度だけ要求し、Cue を管理者権限で再起動して、最上位権限のログオン タスクを登録するため、次回からは確認なしで起動します。タスク マネージャーからの通常の終了は拒否され、終了された Cue は数秒以内に再起動されます。CueWatchdog サービスは SYSTEM として実行されるため、管理者がウォッチドッグを終了しても、遅れるのは約 5 秒だけです。",
   "You are on the latest version.": "最新バージョンです。",
+  "Vision test passed ({date})": "ビジョンテスト成功（{date}）",
+  "Vision test failed ({date}). Answers may fail; try another model or Test connection.": "ビジョンテスト失敗（{date}）。回答に失敗する可能性があります。別のモデルを選ぶか、接続テストを実行してください。",
+  "Vision capability not tested. Run Test connection.": "ビジョン対応はまだ確認されていません。接続テストを実行してください。",
+  "Capture {ms}ms": "キャプチャ {ms}ms",
+  "AI {ms}ms": "AI {ms}ms",
+  "First token {ms}ms": "最初のトークン {ms}ms",
+  "Total {ms}ms": "合計 {ms}ms",
 }
 
 export default messages

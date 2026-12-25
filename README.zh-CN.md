@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [贡献指南](CONTRIBUTING.md) · [架构](docs/ARCHITECTURE.md) · [AI 调用框架](docs/AI_HARNESS.md) · [想法与决策](docs/IDEAS.md) · [更新日志](docs/CHANGELOG.md)
 
-当前版本 **1.4.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT 许可证
+当前版本 **1.5.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT 许可证
 
 作者：**kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)
 

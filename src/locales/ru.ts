@@ -594,6 +594,13 @@ const messages: Record<string, string> = {
   "Windows excludes Cue windows from capture": "Windows исключает окна Cue из захвата",
   "Works from any install folder. Cue keeps a protected copy for administrator mode. Asks for UAC once, then restarts Cue elevated and registers a highest-privilege logon task so it starts without another prompt. A normal Task Manager kill is denied, and a killed Cue is restarted within seconds. The CueWatchdog service runs as SYSTEM, so even an administrator killing the watchdog only delays it by about five seconds.": "Работает из любой папки установки. Cue хранит защищённую копию для режима администратора. Один раз запрашивает UAC, затем перезапускает Cue с повышенными правами и регистрирует задачу входа с наивысшими привилегиями, чтобы при следующем запуске не требовался запрос. Обычное завершение через Диспетчер задач отклоняется, а принудительно завершённый Cue перезапускается в течение нескольких секунд. Служба CueWatchdog работает от имени SYSTEM, поэтому даже если администратор завершит Watchdog, его перезапуск задержится всего примерно на пять секунд.",
   "You are on the latest version.": "У вас установлена последняя версия.",
+  "Vision test passed ({date})": "Проверка поддержки изображений пройдена ({date})",
+  "Vision test failed ({date}). Answers may fail; try another model or Test connection.": "Проверка поддержки изображений не пройдена ({date}). Ответы могут не работать; выберите другую модель или запустите проверку подключения.",
+  "Vision capability not tested. Run Test connection.": "Поддержка изображений ещё не проверена. Запустите проверку подключения.",
+  "Capture {ms}ms": "Захват {ms}ms",
+  "AI {ms}ms": "ИИ {ms}ms",
+  "First token {ms}ms": "Первый токен {ms}ms",
+  "Total {ms}ms": "Всего {ms}ms",
 }
 
 export default messages

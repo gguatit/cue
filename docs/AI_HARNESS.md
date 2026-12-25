@@ -3,7 +3,7 @@
 이 문서는 Cue가 AI 요청을 만들고, 공급자에 보내고, 응답을 검증하고, 화면에 표시할 답으로 바꾸는 과정을 정리합니다.
 
 - 런타임 코드: `src-tauri/src/ai.rs`, `src-tauri/src/commands.rs`
-- 현재 버전: **1.4.0**
+- 현재 버전: **1.5.0**
 - 관련 문서: [ARCHITECTURE.md](ARCHITECTURE.md), [README](../README.md)
 
 ## 1. "하네스"의 의미
@@ -417,3 +417,9 @@ sequenceDiagram
 | `text_with_fallback` | 서술형 대체 모델 |
 | `free_with_fallback` | 자유 모드 대체 모델 |
 | `streamed_text` | 오버레이 스트리밍 오케스트레이션 |
+
+## 15. 공유 예산·capability·지연 계측
+
+- `capture_and_answer`는 작업 시작 시각을 기준으로 `request_*_from` 함수에 같은 `started`를 전달합니다. 재시도, OpenCode 프로토콜 대체, 대체 모델, 스트리밍 실패 후 비스트림 전환까지 모두 하나의 `REQUEST_BUDGET`(90초) 안에서 동작합니다.
+- `src/lib/modelCapabilities.ts`는 `preset | baseUrl | model` 키로 비전 검사 결과와 확인 시각을 localStorage `cue-model-capabilities`에 저장합니다. 연결 테스트 결과와 실제 답변 성공이 기록되며 30일이 지나면 오래된 결과로 표시합니다.
+- `AnswerPayload`의 `timings`는 `captureMs`, `requestMs`, `firstTokenMs`, `totalMs`를 담고, `fallback`은 대체 모델을 실제로 사용한 경우에만 `true`로 직렬화됩니다. 프론트는 이 값을 마지막 요청과 답변 기록에 보관합니다.

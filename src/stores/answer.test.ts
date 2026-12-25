@@ -34,6 +34,7 @@ import {
 } from '../lib/tauri'
 import { setTrayAnswer, setTrayError, setTrayIdle, setTrayLoading, setTrayVisible } from '../lib/trayDisplay'
 import { historyAfterAdd, startMeetingWatch, useAnswer } from './answer'
+import { getCapability } from '../lib/modelCapabilities'
 import { defaults, useSettings } from './settings'
 
 let stopMeeting: (() => void) | undefined
@@ -1085,6 +1086,34 @@ describe('practical history tools', () => {
       model: defaults.provider.model,
     })
     expect(useAnswer.getState().lastRequest?.ms).toBeGreaterThanOrEqual(0)
+  })
+
+  it('records request timings, fallback, history timings, and vision capability', async () => {
+    const timings = { captureMs: 12, requestMs: 345, firstTokenMs: 80, totalMs: 360 }
+    vi.mocked(captureAndAnswer).mockResolvedValue({
+      kind: 'choice',
+      answers: ['B'],
+      fallback: true,
+      timings,
+    })
+    await useAnswer.getState().run(false)
+    expect(useAnswer.getState().lastRequest).toMatchObject({ fallback: true, timings })
+    expect(useAnswer.getState().history[0].timings).toEqual(timings)
+    expect(
+      getCapability(defaults.provider.preset, defaults.provider.baseUrl, defaults.provider.model)
+        ?.vision,
+    ).toBe(true)
+  })
+
+  it('records timings for a no-answer result', async () => {
+    const timings = { captureMs: 10, requestMs: 100, totalMs: 110 }
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'none', reason: 'empty', timings })
+    await useAnswer.getState().run(false)
+    expect(useAnswer.getState().lastRequest).toMatchObject({
+      kind: 'none',
+      error: 'empty',
+      timings,
+    })
   })
 
   it('copies choice answers without showing them in clipboard-only mode', async () => {

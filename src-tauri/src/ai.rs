@@ -1394,6 +1394,7 @@ async fn answer_with_api(
     }
 }
 
+#[cfg(test)]
 pub async fn request_answers(
     client: &reqwest::Client,
     p: &Provider<'_>,
@@ -1403,8 +1404,22 @@ pub async fn request_answers(
     w: u32,
     h: u32,
 ) -> Result<(Vec<String>, Option<Usage>), String> {
+    request_answers_from(client, p, b64, cx, cy, w, h, Instant::now()).await
+}
+
+/// `started` is shared across fallback and streaming-to-non-streaming attempts
+/// so one answer never receives multiple full request budgets.
+pub async fn request_answers_from(
+    client: &reqwest::Client,
+    p: &Provider<'_>,
+    b64: &str,
+    cx: i32,
+    cy: i32,
+    w: u32,
+    h: u32,
+    started: Instant,
+) -> Result<(Vec<String>, Option<Usage>), String> {
     let prompt = build_prompt(cx, cy, w, h);
-    let started = Instant::now();
     let mut last = "model_protocol".to_string();
     for api in protocol_candidates(p.preset, api_for(p.preset, p.model)) {
         match answer_with_api(client, p, api, &prompt, b64, started).await {
@@ -1443,7 +1458,7 @@ async fn answer_with_api_box(
     }
 }
 
-pub async fn request_answers_highlight(
+pub async fn request_answers_highlight_from(
     client: &reqwest::Client,
     p: &Provider<'_>,
     b64: &str,
@@ -1451,9 +1466,9 @@ pub async fn request_answers_highlight(
     cy: i32,
     w: u32,
     h: u32,
+    started: Instant,
 ) -> Result<(Vec<String>, Option<Usage>, Option<HighlightBox>), String> {
     let prompt = build_prompt_with_box(cx, cy, w, h);
-    let started = Instant::now();
     let mut last = "model_protocol".to_string();
     for api in protocol_candidates(p.preset, api_for(p.preset, p.model)) {
         match answer_with_api_box(client, p, api, &prompt, b64, started).await {
@@ -1471,8 +1486,8 @@ async fn request_text_with_prompt(
     capture: &crate::capture::Capture,
     paraphrase: bool,
     prompt: &str,
+    started: Instant,
 ) -> Result<(String, Option<Usage>), String> {
-    let started = Instant::now();
     let mut last = "model_protocol".to_string();
     for api in protocol_candidates(p.preset, api_for(p.preset, p.model)) {
         let body = build_body(api, p.model, prompt, &capture.b64, p.extra)?;
@@ -1501,13 +1516,14 @@ async fn request_text_with_prompt(
     Err(last)
 }
 
-pub async fn request_text(
+pub async fn request_text_from(
     client: &reqwest::Client,
     p: &Provider<'_>,
     capture: &crate::capture::Capture,
     paraphrase: bool,
     language: &str,
     level: &str,
+    started: Instant,
 ) -> Result<(String, Option<Usage>), String> {
     let prompt = build_text_prompt(
         capture.cursor_x,
@@ -1517,10 +1533,10 @@ pub async fn request_text(
         language,
         level,
     );
-    request_text_with_prompt(client, p, capture, paraphrase, &prompt).await
+    request_text_with_prompt(client, p, capture, paraphrase, &prompt, started).await
 }
 
-pub async fn request_free(
+pub async fn request_free_from(
     client: &reqwest::Client,
     p: &Provider<'_>,
     capture: &crate::capture::Capture,
@@ -1528,6 +1544,7 @@ pub async fn request_free(
     instruction: &str,
     language: &str,
     level: &str,
+    started: Instant,
 ) -> Result<(String, Option<Usage>), String> {
     let prompt = build_free_prompt(
         capture.cursor_x,
@@ -1538,7 +1555,7 @@ pub async fn request_free(
         language,
         level,
     );
-    request_text_with_prompt(client, p, capture, paraphrase, &prompt).await
+    request_text_with_prompt(client, p, capture, paraphrase, &prompt, started).await
 }
 
 async fn request_text_stream_with_prompt(
@@ -1547,8 +1564,8 @@ async fn request_text_stream_with_prompt(
     capture: &crate::capture::Capture,
     prompt: &str,
     on_text: &mut (dyn FnMut(&str) + Send),
+    started: Instant,
 ) -> Result<TextResult, String> {
-    let started = Instant::now();
     let mut last = "model_protocol".to_string();
     for api in protocol_candidates(p.preset, api_for(p.preset, p.model)) {
         let body = build_stream_body(api, p.preset, p.model, prompt, &capture.b64, p.extra)?;
@@ -1563,6 +1580,7 @@ async fn request_text_stream_with_prompt(
     Err(last)
 }
 
+#[cfg(test)]
 pub async fn request_text_stream(
     client: &reqwest::Client,
     p: &Provider<'_>,
@@ -1570,6 +1588,27 @@ pub async fn request_text_stream(
     language: &str,
     level: &str,
     on_text: &mut (dyn FnMut(&str) + Send),
+) -> Result<TextResult, String> {
+    request_text_stream_from(
+        client,
+        p,
+        capture,
+        language,
+        level,
+        on_text,
+        Instant::now(),
+    )
+    .await
+}
+
+pub async fn request_text_stream_from(
+    client: &reqwest::Client,
+    p: &Provider<'_>,
+    capture: &crate::capture::Capture,
+    language: &str,
+    level: &str,
+    on_text: &mut (dyn FnMut(&str) + Send),
+    started: Instant,
 ) -> Result<TextResult, String> {
     let prompt = build_text_prompt(
         capture.cursor_x,
@@ -1579,10 +1618,10 @@ pub async fn request_text_stream(
         language,
         level,
     );
-    request_text_stream_with_prompt(client, p, capture, &prompt, on_text).await
+    request_text_stream_with_prompt(client, p, capture, &prompt, on_text, started).await
 }
 
-pub async fn request_free_stream(
+pub async fn request_free_stream_from(
     client: &reqwest::Client,
     p: &Provider<'_>,
     capture: &crate::capture::Capture,
@@ -1590,6 +1629,7 @@ pub async fn request_free_stream(
     language: &str,
     level: &str,
     on_text: &mut (dyn FnMut(&str) + Send),
+    started: Instant,
 ) -> Result<TextResult, String> {
     let prompt = build_free_prompt(
         capture.cursor_x,
@@ -1600,7 +1640,7 @@ pub async fn request_free_stream(
         language,
         level,
     );
-    request_text_stream_with_prompt(client, p, capture, &prompt, on_text).await
+    request_text_stream_with_prompt(client, p, capture, &prompt, on_text, started).await
 }
 
 const VISION_TEST_IMAGE: &str = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD50ooor8MP9Uz/2Q==";
@@ -2429,6 +2469,19 @@ data: [DONE]\n\n";
         let (base, calls) = mock_server(vec![MockResponse::ok(r#"{"answers":["B"]}"#)]);
         assert_eq!(run_request_answers(&base).unwrap(), vec!["B"]);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn expired_shared_budget_stops_before_network() {
+        let (base, calls) = mock_server(vec![MockResponse::ok(r#"{"answers":["B"]}"#)]);
+        let expired = Instant::now() - REQUEST_BUDGET - Duration::from_secs(1);
+        let result = tauri::async_runtime::block_on(async {
+            let client = test_client();
+            let p = test_provider(&base);
+            request_answers_from(&client, &p, "image", 10, 20, 100, 200, expired).await
+        });
+        assert_eq!(result.unwrap_err(), "timeout");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]

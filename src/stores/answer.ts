@@ -13,6 +13,7 @@ import {
   type CaptureResult,
   type HighlightBox,
   type OverlayMeta,
+  type RequestTimings,
   type TokenUsage,
   type Verification,
 } from '../lib/tauri'
@@ -24,6 +25,7 @@ import {
   setTrayVisible,
 } from '../lib/trayDisplay'
 import { t } from '../i18n'
+import { setVisionCapability } from '../lib/modelCapabilities'
 import { useSettings } from './settings'
 
 export type AnswerMode =
@@ -49,6 +51,7 @@ export interface LastRequest {
   verification?: Verification
   usage?: TokenUsage
   error?: string
+  timings?: RequestTimings
 }
 
 export interface AnswerHistoryEntry {
@@ -58,6 +61,7 @@ export interface AnswerHistoryEntry {
   verification?: Verification
   usage?: TokenUsage
   pinned?: boolean
+  timings?: RequestTimings
 }
 
 export const HISTORY_KEY = 'cue-history'
@@ -117,6 +121,18 @@ function isUsage(v: unknown): v is TokenUsage {
   )
 }
 
+function isTimings(v: unknown): v is RequestTimings {
+  const t = v as RequestTimings
+  return (
+    !!t &&
+    typeof t === 'object' &&
+    typeof t.captureMs === 'number' &&
+    typeof t.requestMs === 'number' &&
+    typeof t.totalMs === 'number' &&
+    (t.firstTokenMs === undefined || typeof t.firstTokenMs === 'number')
+  )
+}
+
 function isHistoryEntry(v: unknown): v is AnswerHistoryEntry {
   const e = v as AnswerHistoryEntry
   return (
@@ -128,7 +144,8 @@ function isHistoryEntry(v: unknown): v is AnswerHistoryEntry {
     (e.text === undefined || typeof e.text === 'string') &&
     (e.verification === undefined || isVerification(e.verification)) &&
     (e.usage === undefined || isUsage(e.usage)) &&
-    (e.pinned === undefined || typeof e.pinned === 'boolean')
+    (e.pinned === undefined || typeof e.pinned === 'boolean') &&
+    (e.timings === undefined || isTimings(e.timings))
   )
 }
 
@@ -696,16 +713,19 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         const hidden = await hiddenByMeeting()
         if (seq !== my) return
         if (result.kind === 'none') {
-          recordRequest('none', { error: result.reason })
+          recordRequest('none', { error: result.reason, timings: result.timings })
           set({ mode: { kind: 'none', reason: result.reason } })
           void publishCueAir('').catch(() => {})
           await setTrayIdle().catch(() => {})
           return
         }
+        if (!sample) {
+          setVisionCapability(requestProvider, provider.baseUrl, requestModel, true)
+        }
         if (result.kind === 'text') {
           const text = result.text
           const usage = keepUsage(result.usage)
-          recordRequest('text', { fallback: result.fallback, usage })
+          recordRequest('text', { fallback: result.fallback, usage, timings: result.timings })
           if (!sample && useSettings.getState().storage.history) {
             set((s) => ({
               history: historyAfterAdd(s.history, {
@@ -713,6 +733,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
                 answers: [],
                 text,
                 usage,
+                timings: result.timings,
               }),
             }))
           }
@@ -722,7 +743,12 @@ export const useAnswer = create<AnswerState>()((set, get) => {
           const answers = result.answers
           const verification = result.verification
           const usage = keepUsage(result.usage)
-          recordRequest('choice', { fallback: result.fallback, verification, usage })
+          recordRequest('choice', {
+            fallback: result.fallback,
+            verification,
+            usage,
+            timings: result.timings,
+          })
           if (!sample && useSettings.getState().storage.history) {
             set((s) => ({
               history: historyAfterAdd(s.history, {
@@ -730,6 +756,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
                 answers,
                 verification,
                 usage,
+                timings: result.timings,
               }),
             }))
           }

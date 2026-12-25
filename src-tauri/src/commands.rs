@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
 use serde::Deserialize;
 use tauri::State;
@@ -138,21 +139,32 @@ fn verify_provider<'a>(
     }
 }
 
-type ChoiceResult = Result<(Vec<String>, Option<crate::ai::Usage>), String>;
+type ChoiceResult = Result<(Vec<String>, Option<crate::ai::Usage>, bool), String>;
+
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestTimings {
+    pub capture_ms: u64,
+    pub request_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_token_ms: Option<u64>,
+    pub total_ms: u64,
+}
 
 /// Shared by the highlight and normal multiple-choice paths so the verification
 /// fields and usage totals cannot drift apart.
 fn consensus_choice(
     primary: ChoiceResult,
     secondary: ChoiceResult,
-) -> Result<(Vec<String>, Option<crate::ai::Usage>, Verification), String> {
+) -> Result<(Vec<String>, Option<crate::ai::Usage>, Verification, bool), String> {
+    let fallback_used = primary.as_ref().ok().is_some_and(|(_, _, fallback)| *fallback);
     let usage = crate::ai::merge_usage(
-        primary.as_ref().ok().and_then(|(_, usage)| *usage),
-        secondary.as_ref().ok().and_then(|(_, usage)| *usage),
+        primary.as_ref().ok().and_then(|(_, usage, _)| *usage),
+        secondary.as_ref().ok().and_then(|(_, usage, _)| *usage),
     );
     let consensus = crate::ai::merge_consensus(
-        primary.map(|(answers, _)| answers),
-        secondary.map(|(answers, _)| answers),
+        primary.map(|(answers, _, _)| answers),
+        secondary.map(|(answers, _, _)| answers),
     )?;
     Ok((
         consensus.answers,
@@ -163,6 +175,7 @@ fn consensus_choice(
             secondary: consensus.secondary,
             error: consensus.error,
         },
+        fallback_used,
     ))
 }
 
@@ -175,13 +188,25 @@ async fn answers_with_fallback(
     cy: i32,
     w: u32,
     h: u32,
-) -> Result<(Vec<String>, Option<crate::ai::Usage>), String> {
-    match crate::ai::request_answers(client, provider, b64, cx, cy, w, h).await {
-        Ok(answers) => Ok(answers),
+    started: Instant,
+) -> Result<(Vec<String>, Option<crate::ai::Usage>, bool), String> {
+    match crate::ai::request_answers_from(client, provider, b64, cx, cy, w, h, started).await {
+        Ok((answers, usage)) => Ok((answers, usage, false)),
         Err(error)
             if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
         {
-            crate::ai::request_answers(client, fallback.unwrap(), b64, cx, cy, w, h).await
+            crate::ai::request_answers_from(
+                client,
+                fallback.unwrap(),
+                b64,
+                cx,
+                cy,
+                w,
+                h,
+                started,
+            )
+            .await
+            .map(|(answers, usage)| (answers, usage, true))
         }
         Err(error) => Err(error),
     }
@@ -196,18 +221,22 @@ async fn answers_with_highlight_fallback(
     cy: i32,
     w: u32,
     h: u32,
+    started: Instant,
 ) -> Result<
     (
         Vec<String>,
         Option<crate::ai::Usage>,
         Option<crate::ai::HighlightBox>,
+        bool,
     ),
     String,
 > {
-    match crate::ai::request_answers_highlight(client, provider, b64, cx, cy, w, h).await {
-        Ok(answer) => Ok(answer),
+    match crate::ai::request_answers_highlight_from(client, provider, b64, cx, cy, w, h, started)
+        .await
+    {
+        Ok((answers, usage, box_)) => Ok((answers, usage, box_, false)),
         Err(error) if fallback.is_some() && crate::ai::fallback_allowed(&error) => {
-            crate::ai::request_answers_highlight(
+            crate::ai::request_answers_highlight_from(
                 client,
                 fallback.unwrap(),
                 b64,
@@ -215,8 +244,10 @@ async fn answers_with_highlight_fallback(
                 cy,
                 w,
                 h,
+                started,
             )
             .await
+            .map(|(answers, usage, box_)| (answers, usage, box_, true))
         }
         Err(error) => Err(error),
     }
@@ -248,21 +279,34 @@ async fn text_with_fallback(
     paraphrase: bool,
     language: &str,
     level: &str,
-) -> Result<(String, Option<crate::ai::Usage>), String> {
-    match crate::ai::request_text(client, provider, capture, paraphrase, language, level).await {
-        Ok(text) => Ok(text),
+    started: Instant,
+) -> Result<(String, Option<crate::ai::Usage>, bool), String> {
+    match crate::ai::request_text_from(
+        client,
+        provider,
+        capture,
+        paraphrase,
+        language,
+        level,
+        started,
+    )
+    .await
+    {
+        Ok((text, usage)) => Ok((text, usage, false)),
         Err(error)
             if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
         {
-            crate::ai::request_text(
+            crate::ai::request_text_from(
                 client,
                 fallback.unwrap(),
                 capture,
                 paraphrase,
                 language,
                 level,
+                started,
             )
             .await
+            .map(|(text, usage)| (text, usage, true))
         }
         Err(error) => Err(error),
     }
@@ -277,8 +321,9 @@ async fn free_with_fallback(
     instruction: &str,
     language: &str,
     level: &str,
-) -> Result<(String, Option<crate::ai::Usage>), String> {
-    match crate::ai::request_free(
+    started: Instant,
+) -> Result<(String, Option<crate::ai::Usage>, bool), String> {
+    match crate::ai::request_free_from(
         client,
         provider,
         capture,
@@ -286,14 +331,15 @@ async fn free_with_fallback(
         instruction,
         language,
         level,
+        started,
     )
     .await
     {
-        Ok(text) => Ok(text),
+        Ok((text, usage)) => Ok((text, usage, false)),
         Err(error)
             if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
         {
-            crate::ai::request_free(
+            crate::ai::request_free_from(
                 client,
                 fallback.unwrap(),
                 capture,
@@ -301,11 +347,21 @@ async fn free_with_fallback(
                 instruction,
                 language,
                 level,
+                started,
             )
             .await
+            .map(|(text, usage)| (text, usage, true))
         }
         Err(error) => Err(error),
     }
+}
+
+struct StreamedAnswer {
+    text: String,
+    usage: Option<crate::ai::Usage>,
+    streamed: bool,
+    fallback: bool,
+    first_token_ms: Option<u64>,
 }
 
 async fn streamed_text(
@@ -319,14 +375,19 @@ async fn streamed_text(
     level: &str,
     text_position: &str,
     meeting_policy: &str,
-) -> Result<(String, Option<crate::ai::Usage>, bool), String> {
+    started: Instant,
+) -> Result<StreamedAnswer, String> {
     let mut stream_id: Option<u64> = None;
     let mut start_failed = false;
     let mut meeting_stopped = false;
+    let mut first_token_ms: Option<u64> = None;
     let mut last_emit = std::time::Instant::now();
     let mut sink = |text: &str| {
         if text.is_empty() || meeting_stopped {
             return;
+        }
+        if first_token_ms.is_none() {
+            first_token_ms = Some(started.elapsed().as_millis() as u64);
         }
         match stream_id {
             None => {
@@ -361,7 +422,7 @@ async fn streamed_text(
     };
     let result = match free_instruction {
         Some(instruction) => {
-            crate::ai::request_free_stream(
+            crate::ai::request_free_stream_from(
                 &state.http,
                 provider,
                 capture,
@@ -369,29 +430,36 @@ async fn streamed_text(
                 language,
                 level,
                 &mut sink,
+                started,
             )
             .await
         }
         None => {
-            crate::ai::request_text_stream(
+            crate::ai::request_text_stream_from(
                 &state.http,
                 provider,
                 capture,
                 language,
                 level,
                 &mut sink,
+                started,
             )
             .await
         }
     };
     match result {
         Ok(result) => {
+            let streamed = stream_id.is_some();
             if let Some(id) = stream_id {
                 let _ = emit_overlay_stream(app, state, &result.text, id, true, text_position);
-                Ok((result.text, result.usage, true))
-            } else {
-                Ok((result.text, result.usage, false))
             }
+            Ok(StreamedAnswer {
+                text: result.text,
+                usage: result.usage,
+                streamed,
+                fallback: false,
+                first_token_ms,
+            })
         }
         Err(_) => {
             let fallback_result = match free_instruction {
@@ -405,6 +473,7 @@ async fn streamed_text(
                         instruction,
                         language,
                         level,
+                        started,
                     )
                     .await
                 }
@@ -417,12 +486,19 @@ async fn streamed_text(
                         false,
                         language,
                         level,
+                        started,
                     )
                     .await
                 }
             };
             match fallback_result {
-                Ok((text, usage)) => Ok((text, usage, false)),
+                Ok((text, usage, used_fallback)) => Ok(StreamedAnswer {
+                    text,
+                    usage,
+                    streamed: false,
+                    fallback: used_fallback,
+                    first_token_ms: None,
+                }),
                 Err(error) => {
                     if stream_id.is_some() {
                         hide_overlay_now(app, state);
@@ -445,15 +521,25 @@ pub enum AnswerPayload {
         usage: Option<crate::ai::Usage>,
         #[serde(skip_serializing_if = "Option::is_none")]
         highlight: Option<crate::ai::HighlightBox>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fallback: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timings: Option<RequestTimings>,
     },
     Text {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         usage: Option<crate::ai::Usage>,
         streamed: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fallback: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timings: Option<RequestTimings>,
     },
     None {
         reason: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timings: Option<RequestTimings>,
     },
 }
 
@@ -543,6 +629,7 @@ pub async fn capture_and_answer(
     let mut cancel_rx = state.cancel.subscribe();
     let mine = *cancel_rx.borrow();
     let work = async {
+    let work_started = Instant::now();
     crate::ai::validate_base_url(&preset, &base_url)?;
     let key = provider_key(&preset, &base_url)?;
     if prepare_overlay {
@@ -622,6 +709,14 @@ pub async fn capture_and_answer(
         let mut lc = state.last_capture.lock().map_err(|_| "capture".to_string())?;
         *lc = Some((cursor.0, cursor.1, cap.monitor));
     }
+    let capture_ms = work_started.elapsed().as_millis() as u64;
+    let request_started = Instant::now();
+    let timings = |first_token_ms: Option<u64>| RequestTimings {
+        capture_ms,
+        request_ms: request_started.elapsed().as_millis() as u64,
+        first_token_ms,
+        total_ms: work_started.elapsed().as_millis() as u64,
+    };
     let provider = crate::ai::Provider {
         preset: &preset,
         base_url: &base_url,
@@ -645,17 +740,21 @@ pub async fn capture_and_answer(
                 &level,
                 &text_position,
                 &meeting_policy,
+                request_started,
             )
             .await
             {
-                Ok((text, usage, streamed)) => Ok(AnswerPayload::Text {
-                    text,
-                    usage,
-                    streamed,
+                Ok(answer) => Ok(AnswerPayload::Text {
+                    text: answer.text,
+                    usage: answer.usage,
+                    streamed: answer.streamed,
+                    fallback: answer.fallback.then_some(true),
+                    timings: Some(timings(answer.first_token_ms)),
                 }),
-                Err(error) if error == "empty_text" => {
-                    Ok(AnswerPayload::None { reason: error })
-                }
+                Err(error) if error == "empty_text" => Ok(AnswerPayload::None {
+                    reason: error,
+                    timings: Some(timings(None)),
+                }),
                 Err(error) => Err(error),
             };
         }
@@ -668,22 +767,28 @@ pub async fn capture_and_answer(
             &free_instruction,
             &language,
             &level,
+            request_started,
         )
         .await
         {
-            Ok((text, usage)) => Ok(AnswerPayload::Text {
+            Ok((text, usage, fallback_used)) => Ok(AnswerPayload::Text {
                 text,
                 usage,
                 streamed: false,
+                fallback: fallback_used.then_some(true),
+                timings: Some(timings(None)),
             }),
-            Err(error) if error == "empty_text" => Ok(AnswerPayload::None { reason: error }),
+            Err(error) if error == "empty_text" => Ok(AnswerPayload::None {
+                reason: error,
+                timings: Some(timings(None)),
+            }),
             Err(error) => Err(error),
         };
     }
     match answer_type.as_str() {
         "choice" => {
             if highlight {
-                let (answers, usage, box_) = match answers_with_highlight_fallback(
+                let (answers, usage, box_, fallback_used) = match answers_with_highlight_fallback(
                     &state.http,
                     &provider,
                     fallback.as_ref(),
@@ -692,12 +797,16 @@ pub async fn capture_and_answer(
                     cap.cursor_y,
                     cap.img_w,
                     cap.img_h,
+                    request_started,
                 )
                 .await
                 {
                     Ok(answer) => answer,
                     Err(error) if error == "empty" => {
-                        return Ok(AnswerPayload::None { reason: error })
+                        return Ok(AnswerPayload::None {
+                            reason: error,
+                            timings: Some(timings(None)),
+                        })
                     }
                     Err(error) => return Err(error),
                 };
@@ -705,7 +814,7 @@ pub async fn capture_and_answer(
                 let verify = verify_model.trim();
                 if consensus && !verify.is_empty() && verify != model {
                     let verifier = verify_provider(&preset, &base_url, verify, &key);
-                    let secondary = crate::ai::request_answers(
+                    let secondary = crate::ai::request_answers_from(
                         &state.http,
                         &verifier,
                         &cap.b64,
@@ -713,21 +822,30 @@ pub async fn capture_and_answer(
                         cap.cursor_y,
                         cap.img_w,
                         cap.img_h,
+                        request_started,
                     )
-                    .await;
-                    let (answers, usage, verification) =
-                        match consensus_choice(Ok((answers, usage)), secondary) {
-                            Ok(value) => value,
-                            Err(error) if error == "empty" => {
-                                return Ok(AnswerPayload::None { reason: error })
-                            }
-                            Err(error) => return Err(error),
-                        };
+                    .await
+                    .map(|(answers, usage)| (answers, usage, false));
+                    let (answers, usage, verification, fallback_used) = match consensus_choice(
+                        Ok((answers, usage, fallback_used)),
+                        secondary,
+                    ) {
+                        Ok(value) => value,
+                        Err(error) if error == "empty" => {
+                            return Ok(AnswerPayload::None {
+                                reason: error,
+                                timings: Some(timings(None)),
+                            })
+                        }
+                        Err(error) => return Err(error),
+                    };
                     return Ok(AnswerPayload::Choice {
                         answers,
                         verification: Some(verification),
                         usage,
                         highlight: box_,
+                        fallback: fallback_used.then_some(true),
+                        timings: Some(timings(None)),
                     });
                 }
                 return Ok(AnswerPayload::Choice {
@@ -735,6 +853,8 @@ pub async fn capture_and_answer(
                     verification: None,
                     usage,
                     highlight: box_,
+                    fallback: fallback_used.then_some(true),
+                    timings: Some(timings(None)),
                 });
             }
             let verify = verify_model.trim();
@@ -750,22 +870,31 @@ pub async fn capture_and_answer(
                         cap.cursor_y,
                         cap.img_w,
                         cap.img_h,
+                        request_started,
                     ),
-                    crate::ai::request_answers(
-                        &state.http,
-                        &verifier,
-                        &cap.b64,
-                        cap.cursor_x,
-                        cap.cursor_y,
-                        cap.img_w,
-                        cap.img_h,
-                    ),
+                    async {
+                        crate::ai::request_answers_from(
+                            &state.http,
+                            &verifier,
+                            &cap.b64,
+                            cap.cursor_x,
+                            cap.cursor_y,
+                            cap.img_w,
+                            cap.img_h,
+                            request_started,
+                        )
+                        .await
+                        .map(|(answers, usage)| (answers, usage, false))
+                    },
                 );
-                let (answers, usage, verification) =
+                let (answers, usage, verification, fallback_used) =
                     match consensus_choice(primary, secondary) {
                         Ok(value) => value,
                         Err(error) if error == "empty" => {
-                            return Ok(AnswerPayload::None { reason: error })
+                            return Ok(AnswerPayload::None {
+                                reason: error,
+                                timings: Some(timings(None)),
+                            })
                         }
                         Err(error) => return Err(error),
                     };
@@ -774,9 +903,11 @@ pub async fn capture_and_answer(
                     verification: Some(verification),
                     usage,
                     highlight: None,
+                    fallback: fallback_used.then_some(true),
+                    timings: Some(timings(None)),
                 });
             }
-            let (answers, usage) = match answers_with_fallback(
+            let (answers, usage, fallback_used) = match answers_with_fallback(
                 &state.http,
                 &provider,
                 fallback.as_ref(),
@@ -785,12 +916,16 @@ pub async fn capture_and_answer(
                 cap.cursor_y,
                 cap.img_w,
                 cap.img_h,
+                request_started,
             )
             .await
             {
-                Ok(answers) => answers,
+                Ok(answer) => answer,
                 Err(error) if error == "empty" => {
-                    return Ok(AnswerPayload::None { reason: error })
+                    return Ok(AnswerPayload::None {
+                        reason: error,
+                        timings: Some(timings(None)),
+                    })
                 }
                 Err(error) => return Err(error),
             };
@@ -799,6 +934,8 @@ pub async fn capture_and_answer(
                 verification: None,
                 usage,
                 highlight: None,
+                fallback: fallback_used.then_some(true),
+                timings: Some(timings(None)),
             })
         }
         "text" => {
@@ -814,17 +951,21 @@ pub async fn capture_and_answer(
                     &level,
                     &text_position,
                     &meeting_policy,
+                    request_started,
                 )
                 .await
                 {
-                    Ok((text, usage, streamed)) => Ok(AnswerPayload::Text {
-                        text,
-                        usage,
-                        streamed,
+                    Ok(answer) => Ok(AnswerPayload::Text {
+                        text: answer.text,
+                        usage: answer.usage,
+                        streamed: answer.streamed,
+                        fallback: answer.fallback.then_some(true),
+                        timings: Some(timings(answer.first_token_ms)),
                     }),
-                    Err(error) if error == "empty_text" => {
-                        Ok(AnswerPayload::None { reason: error })
-                    }
+                    Err(error) if error == "empty_text" => Ok(AnswerPayload::None {
+                        reason: error,
+                        timings: Some(timings(None)),
+                    }),
                     Err(error) => Err(error),
                 };
             }
@@ -836,15 +977,21 @@ pub async fn capture_and_answer(
                 paraphrase,
                 &language,
                 &level,
+                request_started,
             )
             .await
             {
-                Ok((text, usage)) => Ok(AnswerPayload::Text {
+                Ok((text, usage, fallback_used)) => Ok(AnswerPayload::Text {
                     text,
                     usage,
                     streamed: false,
+                    fallback: fallback_used.then_some(true),
+                    timings: Some(timings(None)),
                 }),
-                Err(error) if error == "empty_text" => Ok(AnswerPayload::None { reason: error }),
+                Err(error) if error == "empty_text" => Ok(AnswerPayload::None {
+                    reason: error,
+                    timings: Some(timings(None)),
+                }),
                 Err(error) => Err(error),
             }
         }
@@ -2190,28 +2337,32 @@ mod tests {
 
     #[test]
     fn consensus_choice_merges_usage_and_reports_mismatch() {
-        let (answers, usage, verification) = consensus_choice(
+        let (answers, usage, verification, fallback_used) = consensus_choice(
             Ok((
                 vec!["B".to_string()],
                 crate::ai::Usage::new(Some(10), Some(5), None),
+                false,
             )),
             Ok((
                 vec!["C".to_string()],
                 crate::ai::Usage::new(Some(2), Some(1), None),
+                false,
             )),
         )
         .unwrap();
         assert_eq!(answers, vec!["B".to_string()]);
         assert_eq!(usage.and_then(|usage| usage.total), Some(18));
         assert!(!verification.matched);
+        assert!(!fallback_used);
         assert_eq!(verification.secondary, vec!["C".to_string()]);
 
-        let (_, _, one_error) = consensus_choice(
-            Ok((vec!["B".to_string()], None)),
+        let (_, _, one_error, fallback_used) = consensus_choice(
+            Ok((vec!["B".to_string()], None, true)),
             Err("network".to_string()),
         )
         .unwrap();
         assert_eq!(one_error.error.as_deref(), Some("network"));
+        assert!(fallback_used);
 
         assert_eq!(
             consensus_choice(Err("empty".to_string()), Err("network".to_string())).unwrap_err(),
@@ -2263,6 +2414,8 @@ mod tests {
             verification: None,
             usage: None,
             highlight: None,
+            fallback: None,
+            timings: None,
         };
         assert_eq!(
             serde_json::to_value(&choice).unwrap(),
@@ -2278,6 +2431,8 @@ mod tests {
             }),
             usage: None,
             highlight: None,
+            fallback: None,
+            timings: None,
         };
         assert_eq!(
             serde_json::to_value(&verified).unwrap(),
@@ -2293,6 +2448,7 @@ mod tests {
         );
         let none = AnswerPayload::None {
             reason: "empty".to_string(),
+            timings: None,
         };
         assert_eq!(
             serde_json::to_value(&none).unwrap(),
@@ -2302,10 +2458,39 @@ mod tests {
             text: "설명형 답변".to_string(),
             usage: None,
             streamed: false,
+            fallback: None,
+            timings: None,
         };
         assert_eq!(
             serde_json::to_value(&text).unwrap(),
             serde_json::json!({ "kind": "text", "text": "설명형 답변", "streamed": false })
+        );
+        let timed = AnswerPayload::Text {
+            text: "설명형 답변".to_string(),
+            usage: None,
+            streamed: true,
+            fallback: Some(true),
+            timings: Some(RequestTimings {
+                capture_ms: 5,
+                request_ms: 20,
+                first_token_ms: Some(10),
+                total_ms: 25,
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&timed).unwrap(),
+            serde_json::json!({
+                "kind": "text",
+                "text": "설명형 답변",
+                "streamed": true,
+                "fallback": true,
+                "timings": {
+                    "captureMs": 5,
+                    "requestMs": 20,
+                    "firstTokenMs": 10,
+                    "totalMs": 25
+                }
+            })
         );
     }
 

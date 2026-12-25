@@ -152,6 +152,13 @@ export interface HighlightBox {
   h: number
 }
 
+export interface RequestTimings {
+  captureMs: number
+  requestMs: number
+  firstTokenMs?: number
+  totalMs: number
+}
+
 export type CaptureResult =
   | {
       kind: 'choice'
@@ -160,6 +167,7 @@ export type CaptureResult =
       usage?: TokenUsage
       fallback?: boolean
       highlight?: HighlightBox
+      timings?: RequestTimings
     }
   | {
       kind: 'text'
@@ -167,8 +175,9 @@ export type CaptureResult =
       usage?: TokenUsage
       streamed?: boolean
       fallback?: boolean
+      timings?: RequestTimings
     }
-  | { kind: 'none'; reason: string }
+  | { kind: 'none'; reason: string; timings?: RequestTimings }
 
 export const captureAndAnswer = (
   preset: string,

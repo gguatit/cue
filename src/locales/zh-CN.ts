@@ -594,6 +594,13 @@ const messages: Record<string, string> = {
   "Windows excludes Cue windows from capture": "Windows 会从屏幕捕获中排除 Cue 窗口",
   "Works from any install folder. Cue keeps a protected copy for administrator mode. Asks for UAC once, then restarts Cue elevated and registers a highest-privilege logon task so it starts without another prompt. A normal Task Manager kill is denied, and a killed Cue is restarted within seconds. The CueWatchdog service runs as SYSTEM, so even an administrator killing the watchdog only delays it by about five seconds.": "可从任意安装文件夹运行。Cue 会保留一份受保护的副本用于管理员模式。仅请求一次 UAC，随后以管理员权限重启 Cue 并注册最高权限登录任务，使其无需再次提示即可启动。常规任务管理器终止操作会被拒绝，被终止的 Cue 会在数秒内重启。CueWatchdog 服务以 SYSTEM 身份运行，因此即使管理员终止看门狗，也只会将其延迟约五秒。",
   "You are on the latest version.": "你使用的是最新版本。",
+  "Vision test passed ({date})": "视觉测试通过（{date}）",
+  "Vision test failed ({date}). Answers may fail; try another model or Test connection.": "视觉测试失败（{date}）。答案可能失败；请尝试其他模型或运行连接测试。",
+  "Vision capability not tested. Run Test connection.": "尚未测试视觉支持。请运行连接测试。",
+  "Capture {ms}ms": "截图 {ms}ms",
+  "AI {ms}ms": "AI {ms}ms",
+  "First token {ms}ms": "首字 {ms}ms",
+  "Total {ms}ms": "总计 {ms}ms",
 }
 
 export default messages

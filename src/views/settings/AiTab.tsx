@@ -11,6 +11,7 @@ import {
 import { errorMessage, useT } from '../../i18n'
 import { filterChatModels, nextModel, nextVerifyModel } from '../../lib/modelPick'
 import { isLoopbackUrl } from '../../lib/localEndpoint'
+import { capabilityStale, getCapability, setVisionCapability } from '../../lib/modelCapabilities'
 import {
   PRESETS,
   useSettings,
@@ -70,6 +71,7 @@ export default function AiTab() {
   const [keyInput, setKeyInput] = useState('')
   const [keyState, setKeyState] = useState<'saved' | 'none' | 'unknown'>('none')
   const [status, setStatus] = useState('')
+  const capability = getCapability(provider.preset, provider.baseUrl, provider.model)
   const [statusKind, setStatusKind] = useState<'idle' | 'ok' | 'warn' | 'err'>('idle')
   const [countdown, setCountdown] = useState(0)
   const [models, setModels] = useState<string[]>([])
@@ -266,6 +268,7 @@ export default function AiTab() {
         provider.model,
         provider.extraJson,
       )
+      setVisionCapability(provider.preset, provider.baseUrl, provider.model, ok)
       if (ok) {
         setStatus(t('OK', '성공'))
         setStatusKind('ok')
@@ -539,6 +542,30 @@ export default function AiTab() {
             selected={provider.model}
             onSelect={(model) => setProvider({ model })}
           />
+          {provider.model.trim() && (
+            <p
+              className={`mt-1 text-xs ${
+                capability?.vision === false || (capability && capabilityStale(capability))
+                  ? 'text-warning'
+                  : 'text-ink-3'
+              }`}
+            >
+              {capability
+                ? capability.vision
+                  ? t('Vision test passed ({date})', '비전 검사 통과 ({date})').replace(
+                      '{date}',
+                      new Date(capability.checkedAt).toLocaleDateString(),
+                    )
+                  : t(
+                      'Vision test failed ({date}). Answers may fail; try another model or Test connection.',
+                      '비전 검사 실패 ({date}). 답변이 실패할 수 있으니 다른 모델을 쓰거나 연결 테스트를 실행하세요.',
+                    ).replace('{date}', new Date(capability.checkedAt).toLocaleDateString())
+                : t(
+                    'Vision capability not tested. Run Test connection.',
+                    '비전 지원 여부를 아직 확인하지 않았습니다. 연결 테스트를 실행하세요.',
+                  )}
+            </p>
+          )}
         </Field>
         {(provider.preset === 'opencode' || provider.preset === 'opencode-go') && (
           <p className="text-xs text-ink-3">
@@ -854,6 +881,32 @@ export default function AiTab() {
               {new Date(lastRequest.at).toLocaleTimeString()} · {lastRequest.ms}ms ·{' '}
               {lastRequest.provider} / {lastRequest.model}
             </p>
+            {lastRequest.timings && (
+              <p>
+                {[
+                  t('Capture {ms}ms', '캡처 {ms}ms').replace(
+                    '{ms}',
+                    String(lastRequest.timings.captureMs),
+                  ),
+                  t('AI {ms}ms', 'AI {ms}ms').replace(
+                    '{ms}',
+                    String(lastRequest.timings.requestMs),
+                  ),
+                  ...(lastRequest.timings.firstTokenMs !== undefined
+                    ? [
+                        t('First token {ms}ms', '첫 토큰 {ms}ms').replace(
+                          '{ms}',
+                          String(lastRequest.timings.firstTokenMs),
+                        ),
+                      ]
+                    : []),
+                  t('Total {ms}ms', '전체 {ms}ms').replace(
+                    '{ms}',
+                    String(lastRequest.timings.totalMs),
+                  ),
+                ].join(' · ')}
+              </p>
+            )}
             <p>
               {lastRequest.kind === 'choice'
                 ? t('Multiple choice', '객관식')

@@ -10,6 +10,8 @@ vi.mock('../../lib/tauri', () => ({
 }))
 
 import AiTab from './AiTab'
+import { CAPABILITIES_KEY, capabilityKey } from '../../lib/modelCapabilities'
+import { defaults } from '../../stores/settings'
 
 describe('AiTab key management', () => {
   it('always shows the key state and a delete control', () => {
@@ -39,4 +41,20 @@ describe('AiTab key management', () => {
     expect(html).toContain('LM Studio')
     expect(html).toContain('비전')
   })
+
+  it('shows cached vision failure for the selected model', () => {
+    localStorage.clear()
+    const key = capabilityKey(
+      defaults.provider.preset,
+      defaults.provider.baseUrl,
+      defaults.provider.model,
+    )
+    localStorage.setItem(
+      CAPABILITIES_KEY,
+      JSON.stringify({ [key]: { vision: false, checkedAt: Date.now() } }),
+    )
+    const html = renderToStaticMarkup(<AiTab />)
+    expect(html).toContain('비전 검사 실패')
+  })
+
 })
