@@ -8,10 +8,14 @@ Current version **1.3.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · M
 
 Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)
 
-> [!WARNING]
-> **Exam rules and sanctions — read this first**
+> [!CAUTION]
+> **Warning — exam misconduct is prohibited, and liability is disclaimed. Read this first.**
 >
-> Cue is **commonly prohibited in exams, licensing tests, online assessments, and graded assignments**. Using it can result in **the exam being voided, grades or qualifications being revoked, academic discipline (including suspension or expulsion), or loss of future eligibility**, and may create **civil or criminal liability** under the institution's terms. Proctoring tools can detect the process, service, window list, or webcam activity; Cue does **not** guarantee undetectability. **You are solely responsible for your use of Cue and its consequences.**
+> Cue is **commonly prohibited in exams, licensing tests, online assessments, and graded assignments**. Using it can result in **the exam being voided, grades or qualifications being revoked, academic discipline (including suspension or expulsion), or loss of future eligibility**, and may create **civil or criminal liability** under the institution's terms or applicable law. Proctoring tools can detect the process, service, window list, or webcam activity; Cue does **not** guarantee undetectability.
+>
+> **The author and distributor do not control how or why Cue is used, and accept no responsibility for any rule violation, voided exam, discipline, eligibility restriction, revoked qualification or degree, criminal penalty, civil damages, or legal dispute arising from its use.**
+>
+> **Check the latest rules of your exam before using Cue. Use it only where permitted. Whether you use Cue and what happens as a result is entirely your own responsibility. The author and distributor will not take responsibility for your violations.**
 
 ## Contents
 
@@ -32,6 +36,7 @@ Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gg
 15. [FAQ](#faq)
 16. [License and credits](#license-and-credits)
 17. [Exam rules and sanctions](#exam-rules-and-sanctions)
+18. [Limitation of liability and disclaimer](#limitation-of-liability-and-disclaimer)
 
 ## What is Cue?
 
@@ -414,3 +419,10 @@ MIT License. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://
 - **Responsibility**: any rule violation, sanction, or legal dispute arising from using Cue is solely your responsibility. The author and distributor do not assume responsibility for your compliance.
 - **No deployment for cheating**: do not distribute or sell Cue inside an organization for the purpose of violating rules.
 - **Detailed legal risks**: see [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md) (Korean) for sanctions, criminal penalties, and cases.
+
+## Limitation of liability and disclaimer
+
+- **Cue is open-source software provided "AS IS".** The author and distributor do not warrant that Cue complies with the rules or laws of any particular exam, institution, or country.
+- **You are solely responsible for how you use Cue and for the consequences.** You are responsible for checking the relevant rules before use and for deciding whether to use Cue in an exam, assessment, or assignment.
+- **The author and distributor accept no liability.** To the maximum extent permitted by law, the author and distributor are not liable for any exam voiding, removal, grade or pass revocation, qualification cancellation, discipline, eligibility restriction, criminal penalty, civil damages, or other direct or indirect loss or legal dispute arising from using, failing to use, or misusing Cue.
+- **Check the latest rules**: rules vary by country, institution, and exam and may change. Check the latest rules and applicable law directly before use.
