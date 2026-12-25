@@ -1,13 +1,28 @@
 import { useCallback } from 'react'
-import { useSettings } from './stores/settings'
+import { useSettings, type Language } from './stores/settings'
+import ja from './locales/ja'
+import zhCN from './locales/zh-CN'
+import ru from './locales/ru'
+
+const LOCALE_DICTS: Partial<Record<Language, Record<string, string>>> = {
+  ja,
+  'zh-CN': zhCN,
+  ru,
+}
+
+export function translate(lang: Language, en: string, ko: string, key?: string): string {
+  if (lang === 'ko') return ko
+  if (lang === 'en') return en
+  return LOCALE_DICTS[lang]?.[key ?? en] ?? en
+}
 
 export function useT() {
   const lang = useSettings((s) => s.language)
-  return useCallback((en: string, ko: string) => (lang === 'ko' ? ko : en), [lang])
+  return useCallback((en: string, ko: string, key?: string) => translate(lang, en, ko, key), [lang])
 }
 
-export function t(en: string, ko: string): string {
-  return useSettings.getState().language === 'ko' ? ko : en
+export function t(en: string, ko: string, key?: string): string {
+  return translate(useSettings.getState().language, en, ko, key)
 }
 
 export const ERRORS: Record<string, [string, string]> = {
@@ -66,7 +81,7 @@ export function errorPair(code: string): [string, string] {
 
 export function errorMessage(code: string): string {
   const e = errorPair(code)
-  return useSettings.getState().language === 'ko' ? e[1] : e[0]
+  return translate(useSettings.getState().language, e[0], e[1])
 }
 
 export function trayMenuLabels() {

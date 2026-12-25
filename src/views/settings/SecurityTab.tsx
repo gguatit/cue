@@ -686,9 +686,13 @@ export default function SecurityTab() {
           (defenderStatus.pathsTotal > 0 || defenderStatus.processesTotal > 0) && (
             <p className="mt-2 text-xs text-ink-3">
               {t(
-                `Paths ${defenderStatus.pathsPresent}/${defenderStatus.pathsTotal} · Processes ${defenderStatus.processesPresent}/${defenderStatus.processesTotal}`,
-                `경로 ${defenderStatus.pathsPresent}/${defenderStatus.pathsTotal} · 프로세스 ${defenderStatus.processesPresent}/${defenderStatus.processesTotal}`,
-              )}
+                'Paths {present}/{total} · Processes {processPresent}/{processTotal}',
+                '경로 {present}/{total} · 프로세스 {processPresent}/{processTotal}',
+              )
+                .replace('{present}', String(defenderStatus.pathsPresent))
+                .replace('{total}', String(defenderStatus.pathsTotal))
+                .replace('{processPresent}', String(defenderStatus.processesPresent))
+                .replace('{processTotal}', String(defenderStatus.processesTotal))}
             </p>
           )}
         {defenderMessage && <p className="mt-2 text-xs text-ink-2">{defenderMessage}</p>}

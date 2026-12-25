@@ -257,6 +257,17 @@ describe('mergeSettings', () => {
     expect(merged.led.key).toBe('caps')
   })
 
+  it('accepts the five UI languages and AI answer languages', () => {
+    for (const language of ['ko', 'en', 'ja', 'zh-CN', 'ru']) {
+      expect(mergeSettings({ language }).language).toBe(language)
+    }
+    expect(mergeSettings({ language: 'uk' }).language).toBe('ko')
+    for (const language of ['auto', 'ko', 'en', 'ja', 'zh-CN', 'ru']) {
+      expect(mergeSettings({ answer: { language } }).answer.language).toBe(language)
+    }
+    expect(mergeSettings({ answer: { language: 'fr' } }).answer.language).toBe('auto')
+  })
+
   it('keeps an explicit Scroll Lock LED choice', () => {
     expect(mergeSettings({ led: { key: 'scroll' } }).led.key).toBe('scroll')
   })

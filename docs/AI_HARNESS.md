@@ -3,7 +3,7 @@
 이 문서는 Cue가 AI 요청을 만들고, 공급자에 보내고, 응답을 검증하고, 화면에 표시할 답으로 바꾸는 과정을 정리합니다.
 
 - 런타임 코드: `src-tauri/src/ai.rs`, `src-tauri/src/commands.rs`
-- 현재 버전: **1.3.0**
+- 현재 버전: **1.4.0**
 - 관련 문서: [ARCHITECTURE.md](ARCHITECTURE.md), [README](../README.md)
 
 ## 1. "하네스"의 의미
@@ -231,7 +231,7 @@ Cue는 OpenAI식 `role: "system"` 메시지를 따로 보내지 않습니다. **
 
 추가 규칙:
 
-- `language_rule`: ko/en/auto
+- `language_rule`: ko/en/ja/zh-CN/ru/auto
 - `level_rule`: concise(1~3문장) / normal(균형) / detailed(상세)
 - 출력은 플레인 텍스트만. 마크다운·HTML·목록·군더더기 금지.
 - 읽을 수 있는 문제가 없으면 빈 문자열.

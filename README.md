@@ -2,9 +2,9 @@
 
 **포인터 아래의 문제를 읽어 AI에 묻고, 정답을 최대한 티 나지 않게 보여 주는 Windows 시험 도우미.**
 
-[English](README.en.md) · [기여 안내](CONTRIBUTING.md) · [아키텍처](docs/ARCHITECTURE.md) · [AI 하네스](docs/AI_HARNESS.md) · [아이디어와 결정](docs/IDEAS.md) · [변경 기록](docs/CHANGELOG.md)
+[English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [기여 안내](CONTRIBUTING.md) · [아키텍처](docs/ARCHITECTURE.md) · [AI 하네스](docs/AI_HARNESS.md) · [아이디어와 결정](docs/IDEAS.md) · [변경 기록](docs/CHANGELOG.md)
 
-현재 버전 **1.3.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT License
+현재 버전 **1.4.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT License
 
 만든 사람: **kalpha (최재영)** · GitHub [@gguatit](https://github.com/gguatit)
 

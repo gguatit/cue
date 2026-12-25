@@ -46,9 +46,11 @@ export default function AboutTab() {
       if (!pre.enough) {
         setPreflightMessage(
           t(
-            `Not enough free space: ${formatBytes(pre.freeBytes ?? 0)} free, ${formatBytes(pre.requiredBytes)} needed.`,
-            `공간이 부족합니다: ${formatBytes(pre.freeBytes ?? 0)} 남음, ${formatBytes(pre.requiredBytes)} 필요.`,
-          ),
+            'Not enough free space: {free} free, {required} needed.',
+            '공간이 부족합니다: {free} 남음, {required} 필요.',
+          )
+            .replace('{free}', formatBytes(pre.freeBytes ?? 0))
+            .replace('{required}', formatBytes(pre.requiredBytes)),
         )
         return
       }
@@ -131,7 +133,7 @@ export default function AboutTab() {
         {available && (
           <div className="rounded-lg border border-accent/30 bg-accent/5 p-3">
             <p className="font-medium text-ink">
-              {t(`v${available.version} is available`, `v${available.version} 사용 가능`)}
+              {t('v{version} is available', 'v{version} 사용 가능').replace('{version}', available.version)}
             </p>
             {available.notes && (
               <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-ink-2">
@@ -172,7 +174,7 @@ export default function AboutTab() {
                 <p className="mt-1 text-xs text-ink-3">
                   {progress === null
                     ? t('Downloading…', '다운로드 중…')
-                    : t(`${progress}% downloaded`, `${progress}% 다운로드됨`)}
+                    : t('{progress}% downloaded', '{progress}% 다운로드됨').replace('{progress}', String(progress))}
                 </p>
               </div>
             )}
@@ -215,9 +217,11 @@ export default function AboutTab() {
           {cleanupResult
             ? cleanupResult.removed > 0
               ? t(
-                  `Deleted ${cleanupResult.removed} file(s) (${formatBytes(cleanupResult.bytes)}).`,
-                  `${cleanupResult.removed}개 파일(${formatBytes(cleanupResult.bytes)})을 삭제했습니다.`,
+                  'Deleted {count} file(s) ({bytes}).',
+                  '{count}개 파일({bytes})을 삭제했습니다.',
                 )
+                  .replace('{count}', String(cleanupResult.removed))
+                  .replace('{bytes}', formatBytes(cleanupResult.bytes))
               : t('No downloaded update files to delete.', '삭제할 업데이트 파일이 없습니다.')
             : ''}
         </Presence>

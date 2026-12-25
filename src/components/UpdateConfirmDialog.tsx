@@ -43,9 +43,9 @@ export default function UpdateConfirmDialog({
         </h2>
         <p id="update-confirm-desc" className="mt-2 text-xs leading-relaxed text-zinc-400">
           {t(
-            `Cue v${version} will be installed. The app closes and Windows may ask for administrator permission. Settings and history are kept.`,
-            `Cue v${version} 버전을 설치합니다. 앱이 종료되고 Windows가 관리자 권한을 요청할 수 있습니다. 설정과 기록은 유지됩니다.`,
-          )}
+            'Cue v{version} will be installed. The app closes and Windows may ask for administrator permission. Settings and history are kept.',
+            'Cue v{version} 버전을 설치합니다. 앱이 종료되고 Windows가 관리자 권한을 요청할 수 있습니다. 설정과 기록은 유지됩니다.',
+          ).replace('{version}', version)}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button type="button" disabled={busy} onClick={onCancel}>

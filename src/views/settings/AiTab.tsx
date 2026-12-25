@@ -84,9 +84,12 @@ export default function AiTab() {
 
   const usageText = (usage: { input?: number; output?: number; total?: number }) =>
     t(
-      `Tokens ${usage.input ?? '—'} in / ${usage.output ?? '—'} out / ${usage.total ?? '—'} total`,
-      `토큰 입력 ${usage.input ?? '—'} / 출력 ${usage.output ?? '—'} / 합계 ${usage.total ?? '—'}`,
+      'Tokens {input} in / {output} out / {total} total',
+      '토큰 입력 {input} / 출력 {output} / 합계 {total}',
     )
+      .replace('{input}', String(usage.input ?? '—'))
+      .replace('{output}', String(usage.output ?? '—'))
+      .replace('{total}', String(usage.total ?? '—'))
 
   useEffect(() => {
     let cancelled = false
@@ -191,7 +194,7 @@ export default function AiTab() {
       }
       setStatus(
         list.length
-          ? t(`Models loaded (${list.length})`, `모델 ${list.length}개 불러옴`)
+          ? t('Models loaded ({count})', '모델 {count}개 불러옴').replace('{count}', String(list.length))
           : t('No models found', '모델을 찾지 못했습니다'),
       )
       setStatusKind(list.length ? 'ok' : 'idle')
@@ -669,6 +672,9 @@ export default function AiTab() {
                 <option value="auto">{t('Auto (match the question)', '자동 (질문 언어에 맞춤)')}</option>
                 <option value="ko">{t('Korean', '한국어')}</option>
                 <option value="en">{t('English', '영어')}</option>
+                <option value="ja">{t('Japanese', '일본어')}</option>
+                <option value="zh-CN">{t('Simplified Chinese', '중국어(간체)')}</option>
+                <option value="ru">{t('Russian', '러시아어')}</option>
               </Select>
               <p className="mt-1 text-xs text-ink-3">
                 {t(

@@ -137,7 +137,12 @@ export default function ExamReadiness() {
               : t('The model replied unexpectedly.', '모델 응답이 예상과 다릅니다.'),
           )
         } catch (error) {
-          setMessage(t(`Connection failed: ${errorMessage(String(error))}`, `연결 실패: ${errorMessage(String(error))}`))
+          setMessage(
+            t('Connection failed: {error}', '연결 실패: {error}').replace(
+              '{error}',
+              errorMessage(String(error)),
+            ),
+          )
         }
       }
     } finally {

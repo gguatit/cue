@@ -362,10 +362,9 @@ export default function MouseTriggerCard() {
             })}
           </div>
           <p className="mt-2 text-xs text-zinc-500">
-            {t(
-              `Direction changes: ${mouse.shakeReversals} / ${(mouse.shakeWindowMs / 1000).toFixed(1)}s`,
-              `방향 전환 ${mouse.shakeReversals}회 / ${(mouse.shakeWindowMs / 1000).toFixed(1)}초`,
-            )}
+            {t('Direction changes: {reversals} / {seconds}s', '방향 전환 {reversals}회 / {seconds}초')
+              .replace('{reversals}', String(mouse.shakeReversals))
+              .replace('{seconds}', (mouse.shakeWindowMs / 1000).toFixed(1))}
           </p>
         </div>
       )}

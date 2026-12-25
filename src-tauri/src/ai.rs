@@ -18,6 +18,9 @@ fn language_rule(language: &str) -> &'static str {
     match language {
         "ko" => "Answer in Korean.",
         "en" => "Answer in English.",
+        "ja" => "Answer in Japanese.",
+        "zh-CN" => "Answer in Simplified Chinese.",
+        "ru" => "Answer in Russian.",
         _ => "Answer in the same language as the question.",
     }
 }
@@ -1926,6 +1929,12 @@ mod tests {
         let ko = build_text_prompt(0, 0, 100, 100, "ko", "normal");
         assert!(ko.contains("Answer in Korean."));
         let en = build_text_prompt(0, 0, 100, 100, "en", "normal");
+        let ja = build_text_prompt(0, 0, 100, 100, "ja", "normal");
+        assert!(ja.contains("Answer in Japanese."));
+        let zh = build_text_prompt(0, 0, 100, 100, "zh-CN", "normal");
+        assert!(zh.contains("Answer in Simplified Chinese."));
+        let ru = build_text_prompt(0, 0, 100, 100, "ru", "normal");
+        assert!(ru.contains("Answer in Russian."));
         assert!(en.contains("Answer in English."));
     }
 

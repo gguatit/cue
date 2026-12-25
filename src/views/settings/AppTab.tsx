@@ -31,6 +31,7 @@ import {
   mergeSettings,
   useSettings,
   type AccentChoice,
+  type Language,
   type ThemeChoice,
 } from '../../stores/settings'
 
@@ -89,9 +90,12 @@ export default function AppTab() {
 
   const usageText = (usage: { input?: number; output?: number; total?: number }) =>
     t(
-      `Tokens ${usage.input ?? '—'} in / ${usage.output ?? '—'} out / ${usage.total ?? '—'} total`,
-      `토큰 입력 ${usage.input ?? '—'} / 출력 ${usage.output ?? '—'} / 합계 ${usage.total ?? '—'}`,
+      'Tokens {input} in / {output} out / {total} total',
+      '토큰 입력 {input} / 출력 {output} / 합계 {total}',
     )
+      .replace('{input}', String(usage.input ?? '—'))
+      .replace('{output}', String(usage.output ?? '—'))
+      .replace('{total}', String(usage.total ?? '—'))
 
   const applySettings = async (next: ReturnType<typeof mergeSettings>): Promise<boolean> => {
     const failures = new Set<string>()
@@ -218,16 +222,19 @@ export default function AppTab() {
     <div className="space-y-4">
       <SettingsGroup title={t('Language', '언어')}>
         <Select
-          className="w-40"
+          className="w-44"
           aria-label={t('Language', '언어')}
           value={language}
           onChange={(e) => {
-            setLanguage(e.target.value as 'ko' | 'en')
+            setLanguage(e.target.value as Language)
             void applyTrayMenuLabels()
           }}
         >
           <option value="ko">한국어</option>
           <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="ru">Русский</option>
         </Select>
       </SettingsGroup>
       <Group>
@@ -248,7 +255,7 @@ export default function AppTab() {
             onChange={(theme) => setAppearance({ theme })}
             options={[
               { value: 'dark', label: t('Dark', '어둡게') },
-              { value: 'light', label: t('Light', '밝게') },
+              { value: 'light', label: t('Light', '밝게', 'theme.light') },
               { value: 'system', label: t('System', '시스템') },
             ]}
           />

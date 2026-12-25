@@ -26,6 +26,9 @@ export const PRESETS: Record<string, { label: string; baseUrl: string; placehold
   custom: { label: 'Custom', baseUrl: '', placeholder: '' },
 }
 
+export const UI_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'ru'] as const
+export type Language = (typeof UI_LANGUAGES)[number]
+
 export type DisplayMode = 'tray' | 'overlay' | 'flash' | 'led' | 'brightness'
 export type TextPosition =
   | 'center'
@@ -36,7 +39,7 @@ export type TextPosition =
   | 'camera'
   | 'cursor'
 export type LedKey = 'scroll' | 'caps' | 'num'
-export type AnswerLanguage = 'auto' | 'ko' | 'en'
+export type AnswerLanguage = 'auto' | 'ko' | 'en' | 'ja' | 'zh-CN' | 'ru'
 export type AnswerLevel = 'concise' | 'normal' | 'detailed'
 export type MeetingPolicy = 'both' | 'window' | 'process'
 export type AccentChoice = 'system' | 'amber' | 'blue' | 'violet'
@@ -64,7 +67,7 @@ export interface Settings {
   free: { enabled: boolean; button: MouseButton; instruction: string }
   mouse: MouseTrigger
   panic: { accelerator: string; display: string }
-  language: 'ko' | 'en'
+  language: Language
   appearance: { accent: AccentChoice; theme: ThemeChoice }
   display: {
     tray: boolean
@@ -123,7 +126,7 @@ interface Actions {
   setFree: (patch: Partial<Settings['free']>) => void
   setMouse: (patch: Partial<MouseTrigger>) => void
   setPanicShortcut: (accelerator: string, display: string) => void
-  setLanguage: (language: 'ko' | 'en') => void
+  setLanguage: (language: Language) => void
   setAppearance: (patch: Partial<Settings['appearance']>) => void
   setDisplayMode: (mode: DisplayMode, on: boolean) => boolean
   setFlashMs: (ms: number) => void
@@ -275,7 +278,7 @@ export function mergeSettings(persisted: unknown): Settings {
       accelerator: str(p.panic?.accelerator, defaults.panic.accelerator),
       display: str(p.panic?.display, defaults.panic.display),
     },
-    language: oneOf(p.language, ['ko', 'en'] as const, 'ko'),
+    language: oneOf(p.language, UI_LANGUAGES, 'ko'),
     appearance: {
       accent: oneOf(
         p.appearance?.accent,
@@ -315,7 +318,7 @@ export function mergeSettings(persisted: unknown): Settings {
     },
     provider,
     answer: {
-      language: oneOf(p.answer?.language, ['auto', 'ko', 'en'] as const, 'auto'),
+      language: oneOf(p.answer?.language, ['auto', 'ko', 'en', 'ja', 'zh-CN', 'ru'] as const, 'auto'),
       level: oneOf(p.answer?.level, ['concise', 'normal', 'detailed'] as const, 'normal'),
       showUsage: bool(p.answer?.showUsage, true),
     },
@@ -468,7 +471,7 @@ export const useSettings = create<Settings & Actions>()(
     }),
     {
       name: 'cue-settings',
-      version: 30,
+      version: 31,
       migrate: (persisted) => mergeSettings(persisted),
       merge: mergePersisted,
     },

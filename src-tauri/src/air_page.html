@@ -166,8 +166,8 @@
         <div class="badge">LOCAL ONLY</div>
       </div>
 
-      <h1>최신 답변</h1>
-      <p class="sub">PC의 Cue가 보낸 가장 최근 답변만 표시합니다.</p>
+      <h1 id="title">최신 답변</h1>
+      <p id="sub" class="sub">PC의 Cue가 보낸 가장 최근 답변만 표시합니다.</p>
 
       <div class="status-row" role="status" aria-live="polite">
         <span id="dot" class="dot"></span>
@@ -183,13 +183,97 @@
         </div>
       </section>
 
-      <p class="note">
+      <p id="note" class="note">
         같은 Wi-Fi에서만 연결됩니다. 이 페이지는 답변을 저장하지 않으며,
         <strong>PC에서 서버를 재생성하면 기존 QR은 만료됩니다.</strong>
       </p>
     </main>
 
     <script>
+      const STRINGS = {
+        ko: {
+          locale: 'ko-KR',
+          title: '최신 답변',
+          sub: 'PC의 Cue가 보낸 가장 최근 답변만 표시합니다.',
+          waiting: 'PC의 Cue에서 답변을 기다리는 중입니다.',
+          empty: '아직 답변이 없습니다.',
+          copy: '복사',
+          copied: '복사됨',
+          copyFailed: '복사 실패',
+          note: '같은 Wi-Fi에서만 연결됩니다. 이 페이지는 답변을 저장하지 않으며, <strong>PC에서 서버를 재생성하면 기존 QR은 만료됩니다.</strong>',
+          scanAgain: 'QR 코드를 다시 스캔해 주세요.',
+          expired: '연결이 만료되었습니다. PC에서 서버를 재생성하거나 QR을 다시 스캔해 주세요.',
+          latest: 'Cue의 최신 답변입니다.',
+          checking: 'PC와의 연결을 확인하는 중입니다.',
+        },
+        en: {
+          locale: 'en-US',
+          title: 'Latest answer',
+          sub: 'Shows only the most recent answer sent by Cue on your PC.',
+          waiting: 'Waiting for an answer from Cue on your PC.',
+          empty: 'No answer yet.',
+          copy: 'Copy',
+          copied: 'Copied',
+          copyFailed: 'Copy failed',
+          note: 'Works only on the same Wi-Fi. This page does not store answers, and <strong>regenerating the server on your PC invalidates the existing QR code.</strong>',
+          scanAgain: 'Scan the QR code again.',
+          expired: 'The connection expired. Regenerate the server on your PC or scan the QR code again.',
+          latest: 'This is the latest answer from Cue.',
+          checking: 'Checking the connection to your PC.',
+        },
+        ja: {
+          locale: 'ja-JP',
+          title: '最新の回答',
+          sub: 'PCのCueが送信した最新の回答だけを表示します。',
+          waiting: 'PCのCueからの回答を待っています。',
+          empty: 'まだ回答がありません。',
+          copy: 'コピー',
+          copied: 'コピーしました',
+          copyFailed: 'コピーに失敗しました',
+          note: '同じWi-Fiでのみ接続できます。このページは回答を保存せず、<strong>PCでサーバーを再生成すると既存のQRコードは無効になります。</strong>',
+          scanAgain: 'QRコードをもう一度スキャンしてください。',
+          expired: '接続の有効期限が切れました。PCでサーバーを再生成するか、QRコードをもう一度スキャンしてください。',
+          latest: 'Cueの最新の回答です。',
+          checking: 'PCとの接続を確認しています。',
+        },
+        'zh-CN': {
+          locale: 'zh-CN',
+          title: '最新答案',
+          sub: '仅显示 PC 上 Cue 发送的最新答案。',
+          waiting: '正在等待 PC 上的 Cue 发送答案。',
+          empty: '还没有答案。',
+          copy: '复制',
+          copied: '已复制',
+          copyFailed: '复制失败',
+          note: '仅在同一 Wi-Fi 下连接。此页面不保存答案，<strong>在 PC 上重新生成服务器后，现有二维码将失效。</strong>',
+          scanAgain: '请重新扫描二维码。',
+          expired: '连接已过期。请在 PC 上重新生成服务器或再次扫描二维码。',
+          latest: '这是 Cue 的最新答案。',
+          checking: '正在检查与 PC 的连接。',
+        },
+        ru: {
+          locale: 'ru-RU',
+          title: 'Последний ответ',
+          sub: 'Показывает только последний ответ, отправленный Cue на вашем ПК.',
+          waiting: 'Ожидание ответа от Cue на вашем ПК.',
+          empty: 'Ответа пока нет.',
+          copy: 'Копировать',
+          copied: 'Скопировано',
+          copyFailed: 'Ошибка копирования',
+          note: 'Работает только в одной Wi-Fi сети. Страница не сохраняет ответы, а <strong>пересоздание сервера на ПК делает текущий QR-код недействительным.</strong>',
+          scanAgain: 'Отсканируйте QR-код еще раз.',
+          expired: 'Соединение истекло. Пересоздайте сервер на ПК или отсканируйте QR-код еще раз.',
+          latest: 'Это последний ответ от Cue.',
+          checking: 'Проверка подключения к ПК.',
+        },
+      }
+      const browserLang = (navigator.language || 'en').toLowerCase()
+      const lang = browserLang.startsWith('ko') ? 'ko' : browserLang.startsWith('ja') ? 'ja' : browserLang.startsWith('zh') ? 'zh-CN' : browserLang.startsWith('ru') ? 'ru' : 'en'
+      const S = STRINGS[lang]
+      document.documentElement.lang = lang
+      document.getElementById('title').textContent = S.title
+      document.getElementById('sub').textContent = S.sub
+      document.getElementById('note').innerHTML = S.note
       const token = new URLSearchParams(location.search).get('token') || ''
       const answer = document.getElementById('answer')
       const card = document.getElementById('card')
@@ -200,6 +284,9 @@
       let last = null
       let stopped = false
       let timer = null
+      answer.textContent = S.empty
+      status.textContent = S.waiting
+      copy.textContent = S.copy
 
       function setStatus(text, tone) {
         status.textContent = text
@@ -213,14 +300,14 @@
           answer.textContent = value
           answer.classList.remove('empty')
           card.classList.add('has-answer')
-          updated.textContent = new Date().toLocaleTimeString('ko-KR', {
+          updated.textContent = new Date().toLocaleTimeString(S.locale, {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
           })
           copy.disabled = false
         } else {
-          answer.textContent = '아직 답변이 없습니다.'
+          answer.textContent = S.empty
           answer.classList.add('empty')
           card.classList.remove('has-answer')
           updated.textContent = ''
@@ -244,11 +331,11 @@
             document.execCommand('copy')
             area.remove()
           }
-          copy.textContent = '복사됨'
-          setTimeout(() => { copy.textContent = '복사' }, 1400)
+          copy.textContent = S.copied
+          setTimeout(() => { copy.textContent = S.copy }, 1400)
         } catch {
-          copy.textContent = '복사 실패'
-          setTimeout(() => { copy.textContent = '복사' }, 1400)
+          copy.textContent = S.copyFailed
+          setTimeout(() => { copy.textContent = S.copy }, 1400)
         }
       }
 
@@ -264,7 +351,7 @@
       async function poll() {
         if (stopped) return
         if (!token) {
-          setStatus('QR 코드를 다시 스캔해 주세요.', 'bad')
+          setStatus(S.scanAgain, 'bad')
           return
         }
         if (document.hidden) return
@@ -274,19 +361,19 @@
           })
           if (response.status === 403) {
             stopped = true
-            setStatus('연결이 만료되었습니다. PC에서 서버를 재생성하거나 QR을 다시 스캔해 주세요.', 'bad')
+            setStatus(S.expired, 'bad')
             return
           }
           if (!response.ok) throw new Error('http')
           const payload = await response.json()
           show(payload.answer || '')
           setStatus(
-            payload.answer ? 'Cue의 최신 답변입니다.' : 'PC의 Cue에서 답변을 기다리는 중입니다.',
+            payload.answer ? S.latest : S.waiting,
             payload.answer ? 'live' : '',
           )
           schedule(1000)
         } catch {
-          setStatus('PC와의 연결을 확인하는 중입니다.', 'warn')
+          setStatus(S.checking, 'warn')
           schedule(1500)
         }
       }

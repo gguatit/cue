@@ -217,8 +217,7 @@ if (-not (Test-Path -LiteralPath $artifactsPath)) {
 
 $markdownLinkFailures = 0
 $markdownFiles = @(
-  (Join-Path $Root 'README.md'),
-  (Join-Path $Root 'README.en.md')
+  Get-ChildItem -LiteralPath $Root -File -Filter 'README*.md' | Select-Object -ExpandProperty FullName
 ) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -File -Filter '*.md' | Select-Object -ExpandProperty FullName)
 foreach ($file in $markdownFiles) {
   if (-not (Test-Path -LiteralPath $file)) { continue }

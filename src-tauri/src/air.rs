@@ -309,6 +309,14 @@ mod tests {
     use std::io::{Read, Write};
 
     #[test]
+    fn air_page_includes_all_ui_languages() {
+        let page = include_str!("air_page.html");
+        for language in ["ko:", "en:", "ja:", "'zh-CN':", "ru:"] {
+            assert!(page.contains(language), "{language}");
+        }
+    }
+
+    #[test]
     fn parses_only_the_requested_query_key() {
         assert_eq!(query_param("/?token=abc&x=1", "token"), Some("abc".into()));
         assert_eq!(query_param("/?x=1&token=abc", "token"), Some("abc".into()));
