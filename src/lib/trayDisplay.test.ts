@@ -115,4 +115,12 @@ describe('setTrayForMode', () => {
     await setTrayForMode({ kind: 'answer', answers: ['B'] })
     expect(mocks.renderTrayIcon).not.toHaveBeenCalled()
   })
+
+  it('does not redraw an answer in clipboard-only mode', async () => {
+    useSettings.setState({
+      experimental: { ...useSettings.getState().experimental, enabled: true, clipboardOnly: true },
+    })
+    await setTrayForMode({ kind: 'answer', answers: ['B'] })
+    expect(mocks.renderTrayIcon).not.toHaveBeenCalled()
+  })
 })

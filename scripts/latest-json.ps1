@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Version,
   [Parameter(Mandatory = $true)][string]$Setup,
   [Parameter(Mandatory = $true)][string]$Signature,
-  [string]$Output = 'src-tauri\target\release\bundle\nsis\latest.json',
+  [string]$Output = 'artifacts\latest.json',
   [string]$Notes = '',
   [string]$NotesFile = ''
 )
@@ -37,8 +37,9 @@ if (-not $signatureText) {
 }
 
 $setupName = Split-Path -Leaf $Setup
-if ($setupName -notmatch [regex]::Escape($Version)) {
-  throw "The setup file name does not contain version $Version."
+$expectedSetupName = "Cue_$($Version)_x64-setup.exe"
+if ($setupName -ne $expectedSetupName) {
+  throw "The setup file name must be $expectedSetupName."
 }
 $manifest = [ordered]@{
   version = $Version

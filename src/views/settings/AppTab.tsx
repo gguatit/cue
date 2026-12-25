@@ -71,8 +71,21 @@ export default function AppTab() {
   const [profiles, setProfiles] = useState<Profile[]>(() => loadProfiles())
   const [profileName, setProfileName] = useState('')
   const [backupMessage, setBackupMessage] = useState('')
-  const [pendingImport, setPendingImport] = useState<ReturnType<typeof mergeSettings> | null>(null)
+  const [pendingApply, setPendingApply] = useState<{
+    next: ReturnType<typeof mergeSettings>
+    source: 'import' | 'profile'
+  } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const needsConfirm = (next: ReturnType<typeof mergeSettings>) => {
+    const current = useSettings.getState()
+    return (
+      next.provider.preset !== current.provider.preset ||
+      next.provider.baseUrl !== current.provider.baseUrl ||
+      (current.storage.history && !next.storage.history) ||
+      (!current.stealth.guard && next.stealth.guard)
+    )
+  }
 
   const usageText = (usage: { input?: number; output?: number; total?: number }) =>
     t(
@@ -129,40 +142,38 @@ export default function AppTab() {
     }
   }
 
+  const applyAndReport = async (
+    next: ReturnType<typeof mergeSettings>,
+    source: 'import' | 'profile',
+  ) => {
+    const applied = await applySettings(next)
+    setBackupMessage(
+      applied
+        ? source === 'profile'
+          ? t('Profile applied.', '프로필을 적용했습니다.')
+          : t('Settings imported.', '설정을 가져왔습니다.')
+        : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
+    )
+  }
+
   const importJson = async (file: File) => {
     try {
       const next = parseImport(await file.text())
-      const current = useSettings.getState()
-      const changesProvider =
-        next.provider.preset !== current.provider.preset ||
-        next.provider.baseUrl !== current.provider.baseUrl
-      const clearsHistory = current.storage.history && !next.storage.history
-      const enablesGuard = !current.stealth.guard && next.stealth.guard
-      if (changesProvider || clearsHistory || enablesGuard) {
-        setPendingImport(next)
+      if (needsConfirm(next)) {
+        setPendingApply({ next, source: 'import' })
         return
       }
-      const applied = await applySettings(next)
-      setBackupMessage(
-        applied
-          ? t('Settings imported.', '설정을 가져왔습니다.')
-          : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
-      )
+      await applyAndReport(next, 'import')
     } catch {
       setBackupMessage(t('This file is not a valid Cue settings backup.', '올바른 Cue 설정 백업 파일이 아닙니다.'))
     }
   }
 
-  const confirmImport = async () => {
-    const next = pendingImport
-    setPendingImport(null)
-    if (!next) return
-    const applied = await applySettings(next)
-    setBackupMessage(
-      applied
-        ? t('Settings imported.', '설정을 가져왔습니다.')
-        : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
-    )
+  const confirmApply = async () => {
+    const pending = pendingApply
+    setPendingApply(null)
+    if (!pending) return
+    await applyAndReport(pending.next, pending.source)
   }
 
   const saveProfile = () => {
@@ -177,12 +188,12 @@ export default function AppTab() {
   }
 
   const applyProfile = async (profile: Profile) => {
-    const applied = await applySettings(mergeSettings(profile.settings))
-    setBackupMessage(
-      applied
-        ? t('Profile applied.', '프로필을 적용했습니다.')
-        : t('Settings saved. Some shortcuts or protection settings could not be applied; check them.', '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.'),
-    )
+    const next = mergeSettings(profile.settings)
+    if (needsConfirm(next)) {
+      setPendingApply({ next, source: 'profile' })
+      return
+    }
+    await applyAndReport(next, 'profile')
   }
 
   const removeProfile = (profile: Profile) => {
@@ -488,16 +499,20 @@ export default function AppTab() {
         )}
       </Group>
       <AnimatePresence>
-        {pendingImport && (
+        {pendingApply && (
           <ConfirmDialog
-            title={t('Apply imported settings?', '가져온 설정을 적용할까요?')}
+            title={
+              pendingApply.source === 'profile'
+                ? t('Apply this profile?', '이 프로필을 적용할까요?')
+                : t('Apply imported settings?', '가져온 설정을 적용할까요?')
+            }
             description={t(
-              'This backup changes the AI endpoint, deletes stored history, or enables the guard. Apply it?',
-              '이 백업은 AI 주소를 바꾸거나 저장된 기록을 삭제하거나 보호 기능을 켭니다. 적용할까요?',
+              'These settings change the AI endpoint, delete stored history, or enable the guard. Apply them?',
+              '이 설정은 AI 주소를 바꾸거나 저장된 기록을 삭제하거나 보호 기능을 켭니다. 적용할까요?',
             )}
             confirmLabel={t('Apply', '적용')}
-            onCancel={() => setPendingImport(null)}
-            onConfirm={() => void confirmImport()}
+            onCancel={() => setPendingApply(null)}
+            onConfirm={() => void confirmApply()}
           />
         )}
       </AnimatePresence>

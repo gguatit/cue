@@ -40,7 +40,8 @@ export async function setTrayError(): Promise<void> {
 
 export async function setTrayForMode(mode: AnswerMode): Promise<void> {
   if (mode.kind === 'answer') {
-    if (useSettings.getState().display.tray) {
+    const e = useSettings.getState().experimental
+    if (useSettings.getState().display.tray && !(e.enabled && e.clipboardOnly)) {
       await setTrayAnswer(mode.answers[0] ?? '')
     }
   } else if (mode.kind === 'idle') {

@@ -33,6 +33,16 @@ function Expect-Version([string]$Label, [string]$Actual, [string]$Expected) {
   }
 }
 
+function Read-SignatureText([string]$Path) {
+  $raw = (Read-Utf8 $Path).Trim()
+  try {
+    $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($raw))
+    if ($decoded -match 'trusted comment:') { return $decoded }
+  } catch {
+  }
+  return $raw
+}
+
 $packagePath = Join-Path $Root 'package.json'
 $packageLockPath = Join-Path $Root 'package-lock.json'
 $cargoPath = Join-Path $Root 'src-tauri\Cargo.toml'
@@ -80,6 +90,12 @@ Expect-Version 'Cargo.lock cue package' $cargoLockVersion $expected
 
 $tauri = (Read-Utf8 $tauriPath) | ConvertFrom-Json
 Expect-Version 'tauri.conf.json' ([string]$tauri.version) $expected
+$updater = $tauri.plugins.updater
+if ($updater.requireSignedVersion -eq $true) { Ok-Check 'updater requires signed updates' } else { Fail-Check 'updater.requireSignedVersion must be true' }
+if ($updater.pubkey -eq 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU0NERFODU5MzVBRDdBNjYKUldSbWVxMDFXZWhONUJBN210aXNaNGhVQ01KTkN5UlU3RXdua01QanZFMVVzVDlzbEwzNXk3cW8K') { Ok-Check 'updater pubkey is pinned' } else { Fail-Check 'updater pubkey changed' }
+$expectedEndpoint = 'https://github.com/gguatit/cue/releases/latest/download/latest.json'
+if (@($updater.endpoints).Count -eq 1 -and [string]$updater.endpoints[0] -eq $expectedEndpoint) { Ok-Check 'updater endpoint is pinned' } else { Fail-Check 'updater endpoint changed' }
+if ($updater.windows.installMode -eq 'passive') { Ok-Check 'updater install mode = passive' } else { Fail-Check 'updater install mode must be passive' }
 
 $changelog = Read-Utf8 $changelogPath
 if ($changelog -match "(?m)^##\s+$([regex]::Escape($expected))(?:\s|$)") {
@@ -110,6 +126,19 @@ if (-not (Test-Path -LiteralPath $artifactsPath)) {
     Fail-Check "Old setup files remain: $($otherSetups.Name -join ', ')"
   } else {
     Ok-Check 'No old setup files remain in artifacts'
+  }
+
+  $bundleSetupPath = Join-Path $Root "src-tauri\target\release\bundle\nsis\$setupName"
+  if (-not (Test-Path -LiteralPath $bundleSetupPath)) {
+    Fail-Check "Missing target bundle setup: $bundleSetupPath"
+  } elseif (Test-Path -LiteralPath $setupPath) {
+    $artifactSetupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash
+    $bundleSetupHash = (Get-FileHash -LiteralPath $bundleSetupPath -Algorithm SHA256).Hash
+    if ($artifactSetupHash -eq $bundleSetupHash) {
+      Ok-Check 'artifacts setup matches the built bundle'
+    } else {
+      Fail-Check 'artifacts setup does not match the built bundle'
+    }
   }
 
   if (Test-Path -LiteralPath $latestPath) {
@@ -144,6 +173,14 @@ if (-not (Test-Path -LiteralPath $artifactsPath)) {
           Ok-Check 'latest.json signature matches the .sig file'
         } else {
           Fail-Check 'latest.json signature does not match the .sig file'
+        }
+        $trustedLine = (Read-SignatureText $sigPath) -split "`r?`n" | Where-Object { $_ -match '^trusted comment:' } | Select-Object -First 1
+        if (-not $trustedLine) {
+          Fail-Check 'updater signature has no trusted comment'
+        } elseif ($trustedLine -notmatch "(?:^|\s)version:$([regex]::Escape($expected))(?:\s|$)" -or $trustedLine -notmatch "(?:^|\s)file:$([regex]::Escape($setupName))(?:\s|$)") {
+          Fail-Check 'updater signature trusted comment does not match this version and setup'
+        } else {
+          Ok-Check 'updater signature is bound to this version and setup'
         }
       }
     }

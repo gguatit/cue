@@ -1,3 +1,4 @@
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -114,7 +115,128 @@ pub fn app_path_is_protected(path: &Path) -> bool {
 /// Program Files or is the installer-created copy in the hardened ProgramData
 /// folder.
 pub fn is_admin_path(path: &Path) -> bool {
-    app_path_is_protected(path) || is_admin_app(path)
+    app_path_is_protected(path) || program_data_file_trusted(path)
+}
+
+const DANGEROUS_ACCESS: u32 = 0x0000_0002 // FILE_WRITE_DATA
+    | 0x0000_0004 // FILE_APPEND_DATA
+    | 0x0000_0010 // FILE_WRITE_EA
+    | 0x0000_0040 // FILE_DELETE_CHILD
+    | 0x0000_0100 // FILE_WRITE_ATTRIBUTES
+    | 0x0001_0000 // DELETE
+    | 0x0004_0000 // WRITE_DAC
+    | 0x0008_0000 // WRITE_OWNER
+    | 0x0200_0000 // MAXIMUM_ALLOWED
+    | 0x1000_0000 // GENERIC_ALL
+    | 0x4000_0000; // GENERIC_WRITE
+
+fn privileged_sid(sid: &str) -> bool {
+    matches!(sid, "S-1-5-18" | "S-1-5-32-544")
+}
+
+fn sid_to_string(sid: ::windows::Win32::Security::PSID) -> Option<String> {
+    use ::windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use ::windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    if sid.0.is_null() {
+        return None;
+    }
+    unsafe {
+        let mut ptr = ::windows::core::PWSTR::null();
+        ConvertSidToStringSidW(sid, &mut ptr).ok()?;
+        if ptr.is_null() {
+            return None;
+        }
+        let text = ptr.to_string().ok();
+        let _ = LocalFree(Some(HLOCAL(ptr.0 as _)));
+        text
+    }
+}
+
+fn acl_grants_only_privileged_write(dacl: *const ::windows::Win32::Security::ACL) -> bool {
+    use ::windows::Win32::Foundation::{HLOCAL, LocalFree, ERROR_SUCCESS};
+    use ::windows::Win32::Security::Authorization::{
+        GetExplicitEntriesFromAclW, GRANT_ACCESS, SET_ACCESS, TRUSTEE_IS_SID,
+    };
+    use ::windows::Win32::Security::PSID;
+    let mut count = 0u32;
+    let mut entries: *mut ::windows::Win32::Security::Authorization::EXPLICIT_ACCESS_W =
+        std::ptr::null_mut();
+    unsafe {
+        if GetExplicitEntriesFromAclW(dacl, &mut count, &mut entries) != ERROR_SUCCESS {
+            return false;
+        }
+        let mut ok = entries.is_null() && count == 0;
+        if !entries.is_null() {
+            ok = true;
+            for i in 0..count as usize {
+                let entry = &*entries.add(i);
+                if entry.grfAccessMode != GRANT_ACCESS && entry.grfAccessMode != SET_ACCESS {
+                    continue;
+                }
+                if entry.grfAccessPermissions & DANGEROUS_ACCESS == 0 {
+                    continue;
+                }
+                if entry.Trustee.TrusteeForm != TRUSTEE_IS_SID {
+                    ok = false;
+                    break;
+                }
+                let sid = PSID(entry.Trustee.ptstrName.0 as *mut _);
+                if !sid_to_string(sid).is_some_and(|s| privileged_sid(&s)) {
+                    ok = false;
+                    break;
+                }
+            }
+            let _ = LocalFree(Some(HLOCAL(entries as _)));
+        }
+        ok
+    }
+}
+
+fn path_acl_trusted(path: &Path) -> bool {
+    use ::windows::Win32::Foundation::{ERROR_SUCCESS, HLOCAL, LocalFree};
+    use ::windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use ::windows::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    };
+    use ::windows::core::PCWSTR;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut owner = PSID(std::ptr::null_mut());
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut sd = PSECURITY_DESCRIPTOR(std::ptr::null_mut());
+    unsafe {
+        let err = GetNamedSecurityInfoW(
+            PCWSTR(wide.as_ptr()),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            Some(&mut owner as *mut _),
+            None,
+            Some(&mut dacl as *mut _),
+            None,
+            &mut sd,
+        );
+        if err != ERROR_SUCCESS {
+            return false;
+        }
+        let owner_ok = sid_to_string(owner).is_some_and(|s| privileged_sid(&s));
+        let dacl_ok = !dacl.is_null() && acl_grants_only_privileged_write(dacl);
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        owner_ok && dacl_ok
+    }
+}
+
+/// Verify both the hardened ProgramData folder and the executable itself so a
+/// loosened ACL cannot make a replaceable copy look safe to elevated tasks.
+fn program_data_file_trusted(path: &Path) -> bool {
+    if !is_admin_app(path) || !path.is_file() || is_reparse(path) {
+        return false;
+    }
+    let Some(dir) = program_dir() else {
+        return false;
+    };
+    if is_reparse(&dir) || !path_acl_trusted(&dir) || !path_acl_trusted(path) {
+        return false;
+    }
+    true
 }
 
 fn pick_admin_app(current: &Path, admin: Option<&Path>) -> Result<PathBuf, String> {
@@ -132,17 +254,20 @@ fn pick_admin_app(current: &Path, admin: Option<&Path>) -> Result<PathBuf, Strin
 /// binaries.
 pub fn admin_app_for(current: &Path) -> Result<PathBuf, String> {
     let chosen = pick_admin_app(current, admin_app_exe().as_deref())?;
-    if chosen == current {
+    if app_path_is_protected(&chosen) {
         return Ok(chosen);
     }
-    if is_elevated() || !chosen.is_file() || is_reparse(&chosen) || !program_dir_locked() {
+    if !program_data_file_trusted(&chosen) {
+        return Err("admin_copy".into());
+    }
+    if chosen != current && is_elevated() {
         return Err("admin_copy".into());
     }
     Ok(chosen)
 }
 
-/// The installer hardens ProgramData\Cue. If that failed (or was undone), a
-/// non-elevated user can write there, so refuse to trust the copy.
+/// The installer hardens ProgramData\Cue. A non-elevated write probe is enough
+/// for the UI status; elevated trust uses the DACL check above.
 fn program_dir_locked() -> bool {
     program_dir().map(|dir| dir_is_locked(&dir)).unwrap_or(false)
 }
@@ -1437,10 +1562,30 @@ mod tests {
     }
 
     #[test]
-    fn program_data_copy_is_an_admin_path() {
+    fn program_data_copy_location_is_recognized() {
         let admin = admin_app_exe().unwrap();
         assert!(is_admin_app(&admin));
-        assert!(is_admin_path(&admin));
+        assert!(!is_admin_app(Path::new(r"C:\Program Files\Cue\cue.exe")));
+    }
+
+    #[test]
+    fn privileged_sids_are_only_system_and_administrators() {
+        assert!(privileged_sid("S-1-5-18"));
+        assert!(privileged_sid("S-1-5-32-544"));
+        assert!(!privileged_sid("S-1-5-32-545"));
+        assert!(!privileged_sid("S-1-1-0"));
+    }
+
+    #[test]
+    fn user_writable_temp_directory_is_not_privileged() {
+        let dir = std::env::temp_dir().join(format!(
+            "cue-acl-{}-{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!path_acl_trusted(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

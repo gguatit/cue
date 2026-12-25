@@ -78,6 +78,7 @@ interface AnswerState {
   copyLast: () => Promise<void>
   panicClear: () => void
   clearTray: () => void
+  clearAnswer: () => void
   clearHistory: () => void
   clearErrors: () => void
   copyHistory: (index: number) => Promise<void>
@@ -339,7 +340,8 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         hideForMeeting()
         return
       }
-      set({ mode: { kind: 'answer', answers, verification } })
+      void publishCueAir('').catch(() => {})
+      set({ mode: { kind: 'idle' } })
       await setTrayIdle().catch(() => {})
       try {
         await copyText(joined)
@@ -440,12 +442,13 @@ export const useAnswer = create<AnswerState>()((set, get) => {
   }
 
   const displayText = async (text: string, my: number, hidden: boolean): Promise<void> => {
-    set({ mode: { kind: 'text', text } })
     if (clipboardOnly()) {
       if (hidden || meetingBlocked()) {
         hideForMeeting()
         return
       }
+      void publishCueAir('').catch(() => {})
+      set({ mode: { kind: 'idle' } })
       await setTrayIdle().catch(() => {})
       try {
         await copyText(text)
@@ -454,6 +457,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       }
       return
     }
+    set({ mode: { kind: 'text', text } })
     traySeq++
     await setTrayIdle().catch(() => {})
     if (hidden || meetingBlocked()) {
@@ -540,6 +544,14 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         void setTrayIdle().catch(() => {})
         void hideOverlay().catch(() => {})
     },
+    clearAnswer: () => {
+      seq++
+      traySeq++
+      set({ mode: { kind: 'idle' } })
+      void setTrayIdle().catch(() => {})
+      void hideOverlay().catch(() => {})
+      void publishCueAir('').catch(() => {})
+    },
     logError: async (code) => {
       if (useSettings.getState().storage.errors) {
         set((s) => ({ log: [{ ts: Date.now(), code }, ...s.log].slice(0, MAX_ERRORS) }))
@@ -558,7 +570,9 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         return
       }
       setTimeout(() => {
-        if (traySeq === my) get().clearTray()
+        if (traySeq === my && !get().running && get().mode.kind === 'idle') {
+          void setTrayIdle().catch(() => {})
+        }
       }, 3000)
     },
     showLast: async () => {
@@ -586,6 +600,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       const myRun = ++runSeq
       const my = ++seq
       set({ running: true, mode: { kind: 'loading' } })
+      void hideOverlay().catch(() => {})
       const { provider, answer, privacy, stealth, display: displaySettings } = useSettings.getState()
       const freeMode = mode === 'free'
       const textMode = freeMode || provider.answerType === 'text'
@@ -683,6 +698,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         if (result.kind === 'none') {
           recordRequest('none', { error: result.reason })
           set({ mode: { kind: 'none', reason: result.reason } })
+          void publishCueAir('').catch(() => {})
           await setTrayIdle().catch(() => {})
           return
         }
@@ -723,6 +739,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
         if (seq !== my) return
         const code = typeof e === 'string' && e ? e : 'parse'
         recordRequest('error', { error: code })
+        void publishCueAir('').catch(() => {})
         set((s) => ({
           mode: { kind: 'error', code },
           log: useSettings.getState().storage.errors

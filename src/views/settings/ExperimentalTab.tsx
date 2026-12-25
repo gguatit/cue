@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { AlertTriangle } from 'lucide-react'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -26,6 +26,7 @@ export default function ExperimentalTab() {
   const [airBusy, setAirBusy] = useState(false)
   const [airError, setAirError] = useState('')
   const [airNotice, setAirNotice] = useState('')
+  const airOp = useRef(0)
 
   useEffect(() => {
     if (!isTauri() || !experimental.enabled || !experimental.cueAir) {
@@ -33,18 +34,23 @@ export default function ExperimentalTab() {
       return
     }
     let alive = true
+    const op = ++airOp.current
     void cueAirStatus()
       .then(async (info) => {
-        if (!alive) return
+        if (!alive || op !== airOp.current) return
         if (info.enabled) {
           setAir(info)
           return
         }
         const started = await setCueAir(true)
-        if (alive) setAir(started.enabled ? started : null)
+        if (!alive || op !== airOp.current) {
+          void setCueAir(false).catch(() => {})
+          return
+        }
+        setAir(started.enabled ? started : null)
       })
       .catch((error) => {
-        if (alive) setAirError(errorMessage(String(error)))
+        if (alive && op === airOp.current) setAirError(errorMessage(String(error)))
       })
     return () => {
       alive = false
@@ -53,6 +59,8 @@ export default function ExperimentalTab() {
 
   const changeMaster = (enabled: boolean) => {
     if (!enabled) {
+      airOp.current++
+      setAirBusy(false)
       setExperimental({ enabled: false, cueAir: false })
       if (isTauri()) void setCueAir(false).catch(() => {})
       setAir(null)
@@ -67,18 +75,21 @@ export default function ExperimentalTab() {
       setNotice(t('Run Cue Air inside the Cue app.', 'Cue 앱에서 Cue Air를 실행하세요.'))
       return
     }
+    const op = ++airOp.current
     setAirBusy(true)
     setAirError('')
     try {
       const info = await setCueAir(enabled)
+      if (op !== airOp.current) return
       setExperimental({ cueAir: enabled })
       setAir(info.enabled ? info : null)
     } catch (error) {
+      if (op !== airOp.current) return
       setExperimental({ cueAir: false })
       setAir(null)
       setAirError(errorMessage(String(error)))
     } finally {
-      setAirBusy(false)
+      if (op === airOp.current) setAirBusy(false)
     }
   }
 
@@ -87,17 +98,22 @@ export default function ExperimentalTab() {
       setNotice(t('Run Cue Air inside the Cue app.', 'Cue 앱에서 Cue Air를 실행하세요.'))
       return
     }
+    const op = ++airOp.current
     setAirBusy(true)
     setAirError('')
     setAirNotice('')
     try {
       const info = await regenerateCueAir()
+      if (op !== airOp.current) return
       setAir(info.enabled ? info : null)
       setAirNotice(t('New QR code. Scan it again on your phone.', '새 QR 코드를 휴대폰으로 다시 스캔하세요.'))
     } catch (error) {
+      if (op !== airOp.current) return
+      setExperimental({ cueAir: false })
+      setAir(null)
       setAirError(errorMessage(String(error)))
     } finally {
-      setAirBusy(false)
+      if (op === airOp.current) setAirBusy(false)
     }
   }
 
@@ -106,16 +122,19 @@ export default function ExperimentalTab() {
       setNotice(t('Run Cue Air inside the Cue app.', 'Cue 앱에서 Cue Air를 실행하세요.'))
       return
     }
+    const op = ++airOp.current
     setAirBusy(true)
     setAirError('')
     setAirNotice('')
     try {
       await publishCueAir(t('Cue Air connection test', 'Cue Air 연결 테스트'))
+      if (op !== airOp.current) return
       setAirNotice(t('Test answer sent. Check your phone.', '테스트 답변을 보냈습니다. 휴대폰에서 확인하세요.'))
     } catch (error) {
+      if (op !== airOp.current) return
       setAirError(errorMessage(String(error)))
     } finally {
-      setAirBusy(false)
+      if (op === airOp.current) setAirBusy(false)
     }
   }
 
@@ -250,7 +269,7 @@ export default function ExperimentalTab() {
           <Presence show={Boolean(airError)} className="px-1 pb-2 text-xs text-danger">
             {airError}
           </Presence>
-          {air?.enabled && (
+          {air?.enabled && experimental.enabled && experimental.cueAir && (
             <div className="mt-2 flex flex-wrap items-start gap-3 rounded-[10px] border border-separator/70 bg-surface-2/50 p-3">
               <img
                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(air.qrSvg)}`}

@@ -1605,7 +1605,7 @@ pub fn set_content_protection(
     enabled: bool,
 ) -> Result<(), String> {
     use tauri::Manager;
-    state.content_protection.store(enabled, Ordering::SeqCst);
+    let previous = state.content_protection.load(Ordering::SeqCst);
     let mut failed = false;
     for label in ["main", "overlay"] {
         if let Some(w) = app.get_webview_window(label) {
@@ -1615,8 +1615,15 @@ pub fn set_content_protection(
         }
     }
     if failed {
+        for label in ["main", "overlay"] {
+            if let Some(w) = app.get_webview_window(label) {
+                let _ = crate::windows::set_capture_protection(&w, previous);
+            }
+        }
+        state.content_protection.store(previous, Ordering::SeqCst);
         Err("stealth".into())
     } else {
+        state.content_protection.store(enabled, Ordering::SeqCst);
         Ok(())
     }
 }

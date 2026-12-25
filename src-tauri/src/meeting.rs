@@ -169,11 +169,20 @@ fn window_active() -> bool {
         return true;
     }
     let now = Instant::now();
-    let Ok(mut cache) = window_scan_cache().lock() else {
-        return window_active_full();
-    };
-    let (next, active) = cached_window_scan(*cache, now, window_active_full);
-    *cache = Some(next);
+    if let Ok(cache) = window_scan_cache().lock() {
+        if let Some(cached) = *cache {
+            if !window_scan_due(Some(cached.checked), now) {
+                return cached.active;
+            }
+        }
+    }
+    let active = window_active_full();
+    if let Ok(mut cache) = window_scan_cache().lock() {
+        *cache = Some(WindowCache {
+            checked: now,
+            active,
+        });
+    }
     active
 }
 

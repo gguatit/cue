@@ -16,6 +16,13 @@ describe('help content', () => {
     }
   })
 
+  it('uses the current settings tab names', () => {
+    const text = JSON.stringify(SECTIONS)
+    for (const stale of ['Help tab', 'Mode tab', 'Security tab', 'General tab', 'About tab', '도움말 탭', '모드 탭', '보안 탭', '일반 탭']) {
+      expect(text).not.toContain(stale)
+    }
+  })
+
   it('documents every error code in both languages', () => {
     for (const c of ERROR_CODES) {
       const p = ERRORS[c]

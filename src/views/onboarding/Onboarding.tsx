@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import ShortcutRecorder from '../../components/ShortcutRecorder'
 import { Button, Field, Group, Input, SectionTitle, Select } from '../../components/ui'
-import { useT } from '../../i18n'
+import { errorMessage, useT } from '../../i18n'
 import { hasApiKey, openTaskbarSettings, setApiKey, trayIconShown } from '../../lib/tauri'
 import { isLoopbackUrl } from '../../lib/localEndpoint'
 import { PRESETS, useSettings } from '../../stores/settings'
@@ -106,7 +106,7 @@ export default function Onboarding() {
       setKeyState('saved')
       setKeyStatus(t('Saved', '저장됨'))
     } catch (error) {
-      setKeyStatus(String(error))
+      setKeyStatus(errorMessage(String(error)))
     }
   }
 
@@ -250,8 +250,8 @@ export default function Onboarding() {
               <div className="space-y-3 text-sm text-ink-2">
                 <p>
                   {t(
-                    'Hold the shortcut and click while pointing at any question. You can test with the sample question in Settings → Mode.',
-                    '아무 문제 위에서 단축키를 누른 채 클릭하세요. 설정 → 모드의 예시 문제로 테스트할 수 있습니다.',
+                    'Hold the shortcut and click while pointing at any question. You can test with the sample question in Settings → Display.',
+                    '아무 문제 위에서 단축키를 누른 채 클릭하세요. 설정 → 표시의 예시 문제로 테스트할 수 있습니다.',
                   )}
                 </p>
                 <Button onClick={() => void useAnswer.getState().run(true)}>

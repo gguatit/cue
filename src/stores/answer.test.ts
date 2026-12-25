@@ -171,6 +171,38 @@ describe('answer store', () => {
     expect(useAnswer.getState().mode.kind).toBe('idle')
   })
 
+  it('a tray error timer does not cancel a newer answer request', async () => {
+    await useAnswer.getState().logError('parse')
+    let resolveCapture: (value: { kind: 'choice'; answers: string[] }) => void = () => {}
+    vi.mocked(captureAndAnswer).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveCapture = resolve }),
+    )
+    const pending = useAnswer.getState().run(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useAnswer.getState().running).toBe(true)
+    expect(useAnswer.getState().mode.kind).toBe('loading')
+    resolveCapture({ kind: 'choice', answers: ['B'] })
+    await pending
+    expect(useAnswer.getState().mode).toEqual({ kind: 'answer', answers: ['B'] })
+    expect(useAnswer.getState().history[0].answers).toEqual(['B'])
+  })
+
+  it('a new request hides the previous overlay immediately', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValueOnce({ kind: 'choice', answers: ['B'] })
+    useSettings.setState({ display: { ...defaults.display, overlay: true } })
+    await useAnswer.getState().run(false)
+    vi.mocked(hideOverlay).mockClear()
+    let resolveCapture: (value: { kind: 'choice'; answers: string[] }) => void = () => {}
+    vi.mocked(captureAndAnswer).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveCapture = resolve }),
+    )
+    const pending = useAnswer.getState().run(false)
+    expect(hideOverlay).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(0)
+    resolveCapture({ kind: 'choice', answers: ['C'] })
+    await pending
+  })
+
   it('logs a tray loading failure and still answers', async () => {
     vi.mocked(setTrayLoading).mockRejectedValueOnce('tray')
     vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B'] })
@@ -230,10 +262,11 @@ describe('answer store', () => {
     })
     await useAnswer.getState().run(false)
     expect(showOverlay).toHaveBeenCalledWith('설명', 'text', 20000, undefined, 'bottom-right')
+    const hideCalls = vi.mocked(hideOverlay).mock.calls.length
     await vi.advanceTimersByTimeAsync(20000)
-    expect(hideOverlay).not.toHaveBeenCalled()
+    expect(vi.mocked(hideOverlay).mock.calls.length).toBe(hideCalls)
     await vi.advanceTimersByTimeAsync(500)
-    expect(hideOverlay).toHaveBeenCalled()
+    expect(vi.mocked(hideOverlay).mock.calls.length).toBeGreaterThan(hideCalls)
   })
 
   it('copyLast joins the newest answers with a comma', async () => {
@@ -793,7 +826,22 @@ describe('answer store', () => {
       expect(publishCueAir).toHaveBeenCalledWith('')
     })
 
-    it('panicClear hides the tray icon', () => {
+    it('tray clear empties the phone answer', () => {
+    useAnswer.setState({ mode: { kind: 'answer', answers: ['B'] } })
+    vi.mocked(publishCueAir).mockClear()
+    useAnswer.getState().clearAnswer()
+    expect(publishCueAir).toHaveBeenCalledWith('')
+    expect(useAnswer.getState().mode).toEqual({ kind: 'idle' })
+  })
+
+  it('automatic badge clear keeps the phone answer', () => {
+    useAnswer.setState({ mode: { kind: 'answer', answers: ['B'] } })
+    vi.mocked(publishCueAir).mockClear()
+    useAnswer.getState().clearTray()
+    expect(publishCueAir).not.toHaveBeenCalled()
+  })
+
+  it('panicClear hides the tray icon', () => {
     useAnswer.setState({ mode: { kind: 'answer', answers: ['B'] } })
     useAnswer.getState().panicClear()
     expect(setTrayVisible).toHaveBeenCalledWith(false)
@@ -909,6 +957,7 @@ describe('answer store', () => {
 
     expect(useAnswer.getState().mode).toEqual({ kind: 'none', reason: 'empty' })
     expect(setTrayError).not.toHaveBeenCalled()
+    expect(publishCueAir).toHaveBeenCalledWith('')
     expect(useAnswer.getState().log).toEqual([])
     expect(useAnswer.getState().history).toEqual([])
   })
@@ -1048,7 +1097,8 @@ describe('practical history tools', () => {
     expect(showOverlay).not.toHaveBeenCalled()
     expect(setTrayAnswer).not.toHaveBeenCalled()
     expect(blinkAnswer).not.toHaveBeenCalled()
-    expect(publishCueAir).not.toHaveBeenCalled()
+    expect(publishCueAir).toHaveBeenCalledWith('')
+    expect(useAnswer.getState().mode).toEqual({ kind: 'idle' })
   })
 
   it('copies descriptive answers without showing them in clipboard-only mode', async () => {
@@ -1060,7 +1110,8 @@ describe('practical history tools', () => {
     await useAnswer.getState().run(false)
     expect(copyText).toHaveBeenCalledWith('설명')
     expect(showOverlay).not.toHaveBeenCalled()
-    expect(publishCueAir).not.toHaveBeenCalled()
+    expect(publishCueAir).toHaveBeenCalledWith('')
+    expect(useAnswer.getState().mode).toEqual({ kind: 'idle' })
   })
 
   it('passes provider provenance to the overlay when enabled', async () => {

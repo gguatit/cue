@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Group, GroupHeader, Row } from '../../components/ui'
-import { useT } from '../../i18n'
+import { errorMessage, useT } from '../../i18n'
 import {
   captureProtectionStatus,
   guardEnabled,
@@ -137,7 +137,7 @@ export default function ExamReadiness() {
               : t('The model replied unexpectedly.', '모델 응답이 예상과 다릅니다.'),
           )
         } catch (error) {
-          setMessage(t(`Connection failed: ${String(error)}`, `연결 실패: ${String(error)}`))
+          setMessage(t(`Connection failed: ${errorMessage(String(error))}`, `연결 실패: ${errorMessage(String(error))}`))
         }
       }
     } finally {

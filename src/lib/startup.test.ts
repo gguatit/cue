@@ -193,6 +193,18 @@ describe('runStartup tray menu', () => {
     expect(copyLast).toHaveBeenCalledTimes(1)
   })
 
+  it('clears the current answer on tray-clear', async () => {
+    let clearHandler: ((...args: unknown[]) => void) | undefined
+    mocks.listenEvent.mockImplementation(async (event: string, cb?: (...args: unknown[]) => void) => {
+      if (event === 'tray-clear') clearHandler = cb
+      return () => {}
+    })
+    await runStartup()
+    const clearAnswer = vi.spyOn(useAnswer.getState(), 'clearAnswer')
+    clearHandler!()
+    expect(clearAnswer).toHaveBeenCalledTimes(1)
+  })
+
   it('cleans up and quits on quit-requested', async () => {
     let handler: ((...args: unknown[]) => void) | undefined
     mocks.listenEvent.mockImplementation(async (event: string, cb?: (...args: unknown[]) => void) => {

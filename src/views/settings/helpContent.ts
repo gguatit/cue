@@ -49,8 +49,8 @@ export const SECTIONS: HelpSection[] = [
         '포인터를 Cue 창 위에 두고 단축키를 누른 채 클릭하면 4초 뒤 샘플 답변(B)이 나옵니다 — 동작 확인용입니다.',
       ],
       [
-        'Open Cue Test Lab from the Test shortcut in the Help tab. It covers choice, OX, short, descriptive, calculation, code and reading questions.',
-        '도움말 탭의 테스트 바로가기에서 Cue Test Lab을 열 수 있습니다. 객관식, OX, 단답형, 서술형, 계산, 코드, 독해 문제를 포함합니다.',
+        'Open Cue Test Lab from the Test shortcut in the Info tab. It covers choice, OX, short, descriptive, calculation, code and reading questions.',
+        '정보 탭의 테스트 바로가기에서 Cue Test Lab을 열 수 있습니다. 객관식, OX, 단답형, 서술형, 계산, 코드, 독해 문제를 포함합니다.',
       ],
     ],
   },
@@ -58,8 +58,8 @@ export const SECTIONS: HelpSection[] = [
     title: ['Answer display modes', '답 표시 모드'],
     bullets: [
       [
-        'Five modes: tray icon, overlay badge near the cursor, full-screen flash, keyboard LED, screen brightness. Turn each one on or off in the Mode tab.',
-        '트레이 아이콘, 커서 근처 오버레이 배지, 전체 화면 플래시, 키보드 LED, 화면 밝기 — 다섯 가지 모드가 있습니다. 모드 탭에서 각각 켜고 끌 수 있습니다.',
+        'Five modes: tray icon, overlay badge near the cursor, full-screen flash, keyboard LED, screen brightness. Turn each one on or off in the Display tab.',
+        '트레이 아이콘, 커서 근처 오버레이 배지, 전체 화면 플래시, 키보드 LED, 화면 밝기 — 다섯 가지 모드가 있습니다. 표시 탭에서 각각 켜고 끌 수 있습니다.',
       ],
       [
         'Keyboard LED mode blinks the chosen LED 1–5 times for A–E. It is invisible to screen capture; pick a key your keyboard has an LED for.',
@@ -91,8 +91,8 @@ export const SECTIONS: HelpSection[] = [
         '평소 아이콘은 배터리·볼륨·와이파이 같은 평범한 시스템 아이콘처럼 보입니다.',
       ],
       [
-        'In the Mode tab you can map each answer slot (1–5 → A–E) to a different camouflage icon.',
-        '모드 탭에서 답 슬롯(1–5 → A–E)마다 다른 위장 아이콘을 지정할 수 있습니다.',
+        'In the Display tab you can map each answer slot (1–5 → A–E) to a different camouflage icon.',
+        '표시 탭에서 답 슬롯(1–5 → A–E)마다 다른 위장 아이콘을 지정할 수 있습니다.',
       ],
       [
         'Choosing the "answer character" option shows the letter itself instead of an icon.',
@@ -128,16 +128,16 @@ export const SECTIONS: HelpSection[] = [
         '최대 보호: Cue를 관리자 권한으로 실행해 일반 작업 관리자에서의 종료를 거부하고, 최고 권한 로그온 작업과 CueWatchdog SYSTEM 서비스를 등록합니다. 서비스는 Cue가 강제 종료되면 다시 실행하고, 관리자가 서비스를 종료해도 Windows가 약 5초 안에 다시 시작합니다. UAC는 한 번만 요청합니다. 관리자의 서비스 중지·삭제, 그룹 정책, Windows 종료는 여전히 막을 수 없습니다.',
       ],
       [
-        'Guard repair: if the scheduled task or marker was removed, press Repair guard in the Security tab. The guard is best effort — administrator-level kills and group-policy restrictions cannot be defeated.',
-        '보호 복구: 예약 작업이나 마커가 삭제되었다면 보안 탭에서 보호 복구를 누르세요. 보호는 최선의 노력이며 관리자 권한 강제 종료와 그룹 정책 제한은 막을 수 없습니다.',
+        'Guard repair: if the scheduled task or marker was removed, press Repair guard in the Protection tab. The guard is best effort — administrator-level kills and group-policy restrictions cannot be defeated.',
+        '보호 복구: 예약 작업이나 마커가 삭제되었다면 보호 탭에서 보호 복구를 누르세요. 보호는 최선의 노력이며 관리자 권한 강제 종료와 그룹 정책 제한은 막을 수 없습니다.',
       ],
       [
         'Closing the window (X) hides it instead of quitting. Quit from the tray menu.',
         '창 닫기(X)는 종료가 아니라 숨김입니다. 종료는 트레이 메뉴에서 하세요.',
       ],
       [
-        'If the tray icon is missing, open Security tab → Taskbar settings → Other system tray icons → turn Cue on (Windows 11).',
-        '트레이 아이콘이 안 보이면 보안 탭 → 작업 표시줄 설정 → 기타 시스템 트레이 아이콘에서 Cue를 켜세요 (Windows 11).',
+        'If the tray icon is missing, open Protection tab → Taskbar settings → Other system tray icons → turn Cue on (Windows 11).',
+        '트레이 아이콘이 안 보이면 보호 탭 → 작업 표시줄 설정 → 기타 시스템 트레이 아이콘에서 Cue를 켜세요 (Windows 11).',
       ],
     ],
   },
@@ -145,8 +145,8 @@ export const SECTIONS: HelpSection[] = [
     title: ['Changing the shortcut', '단축키 변경'],
     bullets: [
       [
-        'General tab → shortcut → Change. Press the new combination; include at least one modifier key.',
-        '일반 탭 → 단축키 → 변경을 누르고 새 조합을 입력하세요. 수정키를 하나 이상 포함하는 것이 좋습니다.',
+        'Input tab → shortcut → Change. Press the new combination; include at least one modifier key.',
+        '입력 탭 → 단축키 → 변경을 누르고 새 조합을 입력하세요. 수정키를 하나 이상 포함하는 것이 좋습니다.',
       ],
       [
         'Press Esc to cancel. Clicking outside the window while recording may commit the combination.',
@@ -158,7 +158,7 @@ export const SECTIONS: HelpSection[] = [
     title: ['Troubleshooting', '문제 해결'],
     bullets: [
       [
-        'No answer: run Test connection in the AI tab, press Load models to refresh the model list, and check the error log in the About tab.',
+        'No answer: run Test connection in the AI tab, press Load models to refresh the model list, and check the error log in the Info tab.',
         '답이 안 나올 때: AI 탭에서 연결 테스트를 실행하고, 모델 불러오기로 목록을 새로 고친 뒤, 정보 탭의 오류 로그를 확인하세요.',
       ],
       [
@@ -187,8 +187,8 @@ export const SECTIONS: HelpSection[] = [
         'API 키는 Windows 자격증명 관리자에 저장됩니다.',
       ],
       [
-        'Answer history (10 entries) and the error log (20 entries) stay on this device and can be turned off in the General tab. Settings backup exports preferences only, never API keys.',
-        '답변 기록(10개)과 오류 로그(20개)는 이 기기에만 저장되며 일반 탭에서 끌 수 있습니다. 설정 백업은 환경설정만 내보내며 API 키는 포함하지 않습니다.',
+        'Answer history (10 entries) and the error log (20 entries) stay on this device and can be turned off in the App tab. Settings backup exports preferences only, never API keys.',
+        '답변 기록(10개)과 오류 로그(20개)는 이 기기에만 저장되며 앱 탭에서 끌 수 있습니다. 설정 백업은 환경설정만 내보내며 API 키는 포함하지 않습니다.',
       ],
     ],
   },

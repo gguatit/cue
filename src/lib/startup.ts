@@ -52,7 +52,7 @@ export async function runStartup(): Promise<void> {
       void useAnswer.getState().copyLast()
     }).catch(() => {}),
     listenEvent('tray-clear', () => {
-      useAnswer.getState().clearTray()
+      useAnswer.getState().clearAnswer()
     }).catch(() => {}),
     listenEvent('open-help', () => {
       useUi.getState().setTab('info')
