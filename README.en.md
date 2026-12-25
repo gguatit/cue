@@ -321,6 +321,7 @@ Cue was built with OpenCode as a development partner, using Context7, sequential
 | [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md) | Explicitly excluded features and permanent constraints (Korean) |
 | [docs/AI_PARAMETER_PRESETS.md](docs/AI_PARAMETER_PRESETS.md) | Model-specific token and parameter presets (Korean) |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history (Korean) |
+| [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md) | Legal risks and sanctions for exam misconduct (Korean) |
 | [AGENTS.md](AGENTS.md) | Repository rules and invariants (Korean) |
 
 ## Build and test
@@ -412,3 +413,4 @@ MIT License. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://
 - **Detection**: screen sharing, proctoring software, invigilators, and webcams can observe tray icons, taskbar entries, process/service lists, LED or brightness blinks, and execution traces. Cue's stealth features do **not** guarantee undetectability.
 - **Responsibility**: any rule violation, sanction, or legal dispute arising from using Cue is solely your responsibility. The author and distributor do not assume responsibility for your compliance.
 - **No deployment for cheating**: do not distribute or sell Cue inside an organization for the purpose of violating rules.
+- **Detailed legal risks**: see [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md) (Korean) for sanctions, criminal penalties, and cases.

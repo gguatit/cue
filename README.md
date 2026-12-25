@@ -321,6 +321,7 @@ Cue를 만드는 데는 OpenCode를 개발 파트너로 사용했습니다. Cont
 | [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md) | 명시적으로 제외한 기능과 영구 제약 |
 | [docs/AI_PARAMETER_PRESETS.md](docs/AI_PARAMETER_PRESETS.md) | 모델별 토큰·파라미터 프리셋 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 버전별 변경 기록 |
+| [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md) | 시험 부정행위의 법적 위험과 제재 |
 | [AGENTS.md](AGENTS.md) | 저장소 작업 규칙과 불변식 |
 
 ## 빌드와 테스트
@@ -412,3 +413,4 @@ MIT License. 만든 사람: **kalpha (최재영)** · GitHub [@gguatit](https://
 - **감지 가능성**: 화면 공유·감시 프로그램·시험 감독관·웹캠이 트레이 아이콘, 작업표시줄, 프로세스/서비스 목록, LED·밝기 깜빡임, 실행 흔적을 확인할 수 있습니다. Cue의 스텔스 기능은 **탐지 불가를 보장하지 않습니다.**
 - **책임**: Cue를 내려받아 사용함으로써 발생하는 규정 위반·제재·법적 분쟁은 사용자 본인의 책임입니다. 제작·배포자는 사용자가 규정을 준수할 책임을 대신하지 않습니다.
 - **업무·시험 환경 배포 금지**: 규정을 위반할 목적으로 조직 내에 배포하거나 판매하지 마세요.
+- **법적 위험 상세**: 시험 종류별 제재·형사처벌·판례는 [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md)를 참고하세요.
