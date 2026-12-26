@@ -601,6 +601,20 @@ const messages: Record<string, string> = {
   "AI {ms}ms": "ИИ {ms}ms",
   "First token {ms}ms": "Первый токен {ms}ms",
   "Total {ms}ms": "Всего {ms}ms",
+  "Local-only mode is on. Only loopback endpoints are allowed": "Включён режим «только локально». Разрешены только loopback-эндпоинты",
+  "Local only": "Только локально",
+  "Blocks every non-loopback AI request. Only Custom loopback endpoints such as Ollama or LM Studio are allowed.": "Блокирует все AI-запросы не через loopback. Разрешены только loopback-эндпоинты Custom, например Ollama или LM Studio.",
+  "Local-only mode is on. This provider is not a loopback endpoint, so requests will be blocked.": "Включён режим «только локально». Этот провайдер не является loopback-эндпоинтом, поэтому запросы будут заблокированы.",
+  "Cross-provider fallback profile (optional)": "Резервный профиль другого провайдера (необязательно)",
+  "Fallback base URL": "Базовый URL резервного профиля",
+  "Fallback model": "Резервная модель",
+  "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "Если основной провайдер завершился с ошибкой сети, сервера, тайм-аута или протокола, Cue повторит запрос один раз через этого провайдера и модель. Используется сохранённый ключ этого провайдера; для loopback-эндпоинтов ключ не нужен.",
+  "Local-only mode ignores a non-loopback fallback profile.": "В режиме «только локально» резервный профиль не через loopback игнорируется.",
+  "Last answer shortcuts (optional)": "Горячие клавиши последнего ответа (необязательно)",
+  "Show last answer": "Показать последний ответ",
+  "Copy last answer": "Копировать последний ответ",
+  "Optional global shortcuts. Leave them empty to turn them off. They need a key, such as Ctrl+Alt+L.": "Необязательные глобальные горячие клавиши. Оставьте пустыми, чтобы отключить. Нужна клавиша, например Ctrl+Alt+L.",
+  "Last answer shortcuts need a key, for example Ctrl+Alt+L": "Для горячих клавиш последнего ответа нужна клавиша, например Ctrl+Alt+L",
 }
 
 export default messages

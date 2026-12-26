@@ -22,6 +22,7 @@ import {
   setFreeShortcut,
   setGuard,
   setHideFromTaskbar,
+  setLastShortcuts,
   setMouseTrigger,
   setPanicShortcut,
   setShortcut,
@@ -117,8 +118,12 @@ export default function AppTab() {
     )
     await attempt(() => setFreeShortcut(next.free.enabled, next.free.button), 'shortcut')
     await attempt(() => setMouseTrigger(next.mouse), 'gesture')
+    await attempt(() => setPanicShortcut(next.panic.accelerator), 'shortcut')
+    await attempt(
+      () => setLastShortcuts(next.last.show.accelerator, next.last.copy.accelerator),
+      'shortcut',
+    )
     await Promise.all([
-      attempt(() => setPanicShortcut(next.panic.accelerator), 'shortcut'),
       attempt(() => setContentProtection(next.stealth.contentProtection), 'stealth'),
       attempt(() => setHideFromTaskbar(next.stealth.skipTaskbar), 'stealth'),
       attempt(() => setGuard(next.stealth.guard), 'guard'),

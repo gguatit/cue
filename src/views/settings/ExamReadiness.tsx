@@ -130,6 +130,7 @@ export default function ExamReadiness() {
             current.provider.baseUrl,
             current.provider.model,
             current.provider.extraJson,
+            current.privacy.localOnly,
           )
           setMessage(
             ok

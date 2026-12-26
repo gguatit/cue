@@ -601,6 +601,20 @@ const messages: Record<string, string> = {
   "AI {ms}ms": "AI {ms}ms",
   "First token {ms}ms": "首字 {ms}ms",
   "Total {ms}ms": "总计 {ms}ms",
+  "Local-only mode is on. Only loopback endpoints are allowed": "已开启仅本地模式。仅允许回环端点",
+  "Local only": "仅本地",
+  "Blocks every non-loopback AI request. Only Custom loopback endpoints such as Ollama or LM Studio are allowed.": "阻止所有非回环 AI 请求。仅允许 Ollama 或 LM Studio 等 Custom 回环端点。",
+  "Local-only mode is on. This provider is not a loopback endpoint, so requests will be blocked.": "已开启仅本地模式。此提供商不是回环端点，因此请求将被阻止。",
+  "Cross-provider fallback profile (optional)": "跨提供商备用配置（可选）",
+  "Fallback base URL": "备用基础 URL",
+  "Fallback model": "备用模型",
+  "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "如果主提供商因网络、服务器、超时或协议错误而失败，Cue 会使用此提供商和模型重试一次。它使用该提供商保存的密钥；回环端点不需要密钥。",
+  "Local-only mode ignores a non-loopback fallback profile.": "仅本地模式会忽略非回环备用配置。",
+  "Last answer shortcuts (optional)": "最后回答快捷键（可选）",
+  "Show last answer": "显示最后回答",
+  "Copy last answer": "复制最后回答",
+  "Optional global shortcuts. Leave them empty to turn them off. They need a key, such as Ctrl+Alt+L.": "可选的全局快捷键。留空即可关闭。需要包含按键，例如 Ctrl+Alt+L。",
+  "Last answer shortcuts need a key, for example Ctrl+Alt+L": "最后回答快捷键需要包含按键，例如 Ctrl+Alt+L",
 }
 
 export default messages

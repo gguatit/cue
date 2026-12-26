@@ -181,7 +181,10 @@ export default function AiTab() {
     const id = ++loadId.current
     setBusy(true)
     try {
-      const list = filterChatModels(await listModels(presetId, baseUrl), presetId)
+      const list = filterChatModels(
+        await listModels(presetId, baseUrl, useSettings.getState().privacy.localOnly),
+        presetId,
+      )
       if (id !== loadId.current) return
       if (useSettings.getState().provider.preset !== presetId) return
       setModels(list)
@@ -267,6 +270,7 @@ export default function AiTab() {
         provider.baseUrl,
         provider.model,
         provider.extraJson,
+        useSettings.getState().privacy.localOnly,
       )
       setVisionCapability(provider.preset, provider.baseUrl, provider.model, ok)
       if (ok) {
@@ -446,6 +450,23 @@ export default function AiTab() {
             '이 버튼은 Cue를 Custom 프로바이더로 전환하고 모델 목록을 불러옵니다.',
           )}
         </p>
+        <Toggle
+          checked={privacy.localOnly}
+          onChange={(localOnly) => setPrivacy({ localOnly })}
+          label={t('Local only', '로컬 전용')}
+          hint={t(
+            'Blocks every non-loopback AI request. Only Custom loopback endpoints such as Ollama or LM Studio are allowed.',
+            '루프백이 아닌 모든 AI 요청을 차단합니다. Ollama·LM Studio 같은 Custom 루프백 주소만 허용합니다.',
+          )}
+        />
+        {privacy.localOnly && !(provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl)) && (
+          <p className="text-xs text-warning">
+            {t(
+              'Local-only mode is on. This provider is not a loopback endpoint, so requests will be blocked.',
+              '로컬 전용 모드가 켜져 있습니다. 이 공급자는 루프백 주소가 아니어서 요청이 차단됩니다.',
+            )}
+          </p>
+        )}
         {provider.preset === 'custom' && isLoopbackUrl(provider.baseUrl) && (
           <p className="text-xs text-success">
             {t(
@@ -671,6 +692,70 @@ export default function AiTab() {
               )}
             </p>
           )}
+        </Field>
+        <Field label={t('Cross-provider fallback profile (optional)', '다른 공급자 대체 프로필 (선택)')}>
+          <div className="space-y-2">
+            <Select
+              value={provider.fallbackProfile.preset}
+              onChange={(e) => {
+                const id = e.target.value
+                setProvider({
+                  fallbackProfile: {
+                    preset: id,
+                    baseUrl: id && id !== 'custom' ? PRESETS[id].baseUrl : '',
+                    model: '',
+                  },
+                })
+              }}
+            >
+              <option value="">{t('Off', '사용 안 함')}</option>
+              {Object.entries(PRESETS).map(([id, p]) => (
+                <option key={id} value={id}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+            {provider.fallbackProfile.preset === 'custom' && (
+              <Input
+                aria-label={t('Fallback base URL', '대체 프로필 API 주소')}
+                placeholder="http://127.0.0.1:11434/v1"
+                value={provider.fallbackProfile.baseUrl}
+                onChange={(e) =>
+                  setProvider({
+                    fallbackProfile: { ...provider.fallbackProfile, baseUrl: e.target.value },
+                  })
+                }
+              />
+            )}
+            {provider.fallbackProfile.preset && (
+              <Input
+                aria-label={t('Fallback model', '대체 프로필 모델')}
+                placeholder={PRESETS[provider.fallbackProfile.preset]?.placeholder}
+                value={provider.fallbackProfile.model}
+                onChange={(e) =>
+                  setProvider({
+                    fallbackProfile: { ...provider.fallbackProfile, model: e.target.value },
+                  })
+                }
+              />
+            )}
+            <p className="text-xs text-ink-3">
+              {t(
+                'If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.',
+                '기본 공급자가 네트워크·서버·시간 초과·프로토콜 오류로 실패하면 이 공급자와 모델로 한 번 다시 시도합니다. 해당 공급자에 저장된 키를 사용하며 루프백 주소는 키가 필요 없습니다.',
+              )}
+            </p>
+            {privacy.localOnly &&
+              provider.fallbackProfile.preset !== 'custom' &&
+              provider.fallbackProfile.preset !== '' && (
+                <p className="text-xs text-warning">
+                  {t(
+                    'Local-only mode ignores a non-loopback fallback profile.',
+                    '로컬 전용 모드에서는 루프백이 아닌 대체 프로필을 사용하지 않습니다.',
+                  )}
+                </p>
+              )}
+          </div>
         </Field>
         <Field label={t('Answer type', '답변 유형')}>
           <Select

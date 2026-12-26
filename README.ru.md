@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Участие в разработке](CONTRIBUTING.md) · [Архитектура](docs/ARCHITECTURE.md) · [ИИ-обвязка](docs/AI_HARNESS.md) · [Идеи и решения](docs/IDEAS.md) · [Журнал изменений](docs/CHANGELOG.md)
 
-Текущая версия **1.5.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · Лицензия MIT
+Текущая версия **1.6.0** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · Лицензия MIT
 
 Автор — **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)
 

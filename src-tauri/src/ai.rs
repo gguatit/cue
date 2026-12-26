@@ -1059,6 +1059,10 @@ pub fn is_loopback_host(host: &str) -> bool {
 }
 
 pub fn key_may_be_empty(preset: &str, base_url: &str) -> bool {
+    is_local_endpoint(preset, base_url)
+}
+
+pub fn is_local_endpoint(preset: &str, base_url: &str) -> bool {
     if preset != "custom" {
         return false;
     }
@@ -1070,6 +1074,13 @@ pub fn key_may_be_empty(preset: &str, base_url: &str) -> bool {
             .host_str()
             .map(is_loopback_host)
             .unwrap_or(false)
+}
+
+pub fn validate_local_only(local_only: bool, preset: &str, base_url: &str) -> Result<(), String> {
+    if local_only && !is_local_endpoint(preset, base_url) {
+        return Err("local_only".into());
+    }
+    Ok(())
 }
 
 pub fn validate_base_url(preset: &str, base_url: &str) -> Result<(), String> {
@@ -1111,6 +1122,10 @@ pub fn fallback_allowed(code: &str) -> bool {
             | "empty_text"
             | "parse"
     )
+}
+
+pub fn profile_fallback_allowed(code: &str) -> bool {
+    matches!(code, "network" | "timeout" | "http_5xx" | "model_protocol")
 }
 
 pub fn retry_delay_ms(retry: usize, retry_after: Option<u64>) -> Option<u64> {
@@ -2071,6 +2086,29 @@ mod tests {
     #[test]
     fn empty_keys_send_no_authorization_header() {
         assert!(api_headers(Api::Chat, "custom", "").is_empty());
+    }
+
+    #[test]
+    fn local_only_accepts_only_loopback_custom_endpoints() {
+        assert!(is_local_endpoint("custom", "http://127.0.0.1:11434/v1"));
+        assert!(is_local_endpoint("custom", "http://localhost:1234/v1"));
+        assert!(!is_local_endpoint("custom", "https://proxy.example/v1"));
+        assert!(!is_local_endpoint("openai", "https://api.openai.com/v1"));
+        assert!(validate_local_only(false, "openai", "https://api.openai.com/v1").is_ok());
+        assert_eq!(
+            validate_local_only(true, "openai", "https://api.openai.com/v1").unwrap_err(),
+            "local_only"
+        );
+    }
+
+    #[test]
+    fn profile_fallback_covers_outages_and_protocol_errors() {
+        for code in ["network", "timeout", "http_5xx", "model_protocol"] {
+            assert!(profile_fallback_allowed(code), "{code}");
+        }
+        for code in ["http_401", "http_403", "http_429", "config", "empty"] {
+            assert!(!profile_fallback_allowed(code), "{code}");
+        }
     }
 
     #[test]

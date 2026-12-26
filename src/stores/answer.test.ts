@@ -93,6 +93,7 @@ describe('answer store', () => {
         consensus: false,
         verifyModel: '',
         fallbackModel: '',
+        fallbackProfile: { preset: '', baseUrl: '', model: '' },
         streaming: false,
       },
     })
@@ -112,6 +113,10 @@ describe('answer store', () => {
       false,
       '',
       '',
+      '',
+      '',
+      '',
+      false,
       false,
       false,
       'bottom-right',
@@ -126,7 +131,7 @@ describe('answer store', () => {
     vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'text', text: 'Answer' })
     useSettings.setState({
       provider: { ...defaults.provider, answerType: 'text' },
-      privacy: { crop: true },
+      privacy: { ...defaults.privacy, crop: true },
       answer: { language: 'en', level: 'detailed', showUsage: true },
     })
     await useAnswer.getState().run(false)
@@ -145,6 +150,10 @@ describe('answer store', () => {
       false,
       '',
       '',
+      '',
+      '',
+      '',
+      false,
       true,
       true,
       'bottom-right',
@@ -152,6 +161,20 @@ describe('answer store', () => {
       false,
       'both',
     )
+  })
+
+  it('passes the fallback profile and local-only flag to capture', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B'] })
+    useSettings.setState({
+      provider: {
+        ...defaults.provider,
+        fallbackProfile: { preset: 'custom', baseUrl: 'http://127.0.0.1:11434/v1', model: 'llava' },
+      },
+      privacy: { ...defaults.privacy, localOnly: true },
+    })
+    await useAnswer.getState().run(false)
+    const args = vi.mocked(captureAndAnswer).mock.calls.at(-1)
+    expect(args?.slice(14, 18)).toEqual(['custom', 'http://127.0.0.1:11434/v1', 'llava', true])
   })
 
   it('ignores a second trigger while running', async () => {
@@ -369,6 +392,7 @@ describe('answer store', () => {
         consensus: false,
         verifyModel: '',
         fallbackModel: '',
+        fallbackProfile: { preset: '', baseUrl: '', model: '' },
         streaming: false,
       },
     })
@@ -388,6 +412,10 @@ describe('answer store', () => {
       false,
       '',
       '',
+      '',
+      '',
+      '',
+      false,
       true,
       false,
       'bottom-right',
@@ -940,6 +968,10 @@ describe('answer store', () => {
       true,
       'verify',
       '',
+      '',
+      '',
+      '',
+      false,
       true,
       true,
       'bottom-right',

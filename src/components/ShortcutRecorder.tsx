@@ -5,20 +5,42 @@ import {
   commitsOnBlur,
   isModifierOnly,
   keyName,
+  lastShortcutConflicts,
+  lastShortcutKeyed,
   modifierName,
   shortcutConflicts,
 } from '../lib/shortcutKeys'
-import { setFreeShortcut, setPanicShortcut, setShortcut, setShortcutRecording } from '../lib/tauri'
+import {
+  setFreeShortcut,
+  setLastShortcuts,
+  setPanicShortcut,
+  setShortcut,
+  setShortcutRecording,
+} from '../lib/tauri'
 import { useSettings } from '../stores/settings'
 import { Button } from './ui'
 
 const pretty = (m: string) => (m === 'Super' ? 'Win' : m === 'Control' ? 'Ctrl' : m)
 let activeRecorder: symbol | null = null
 
-export default function ShortcutRecorder({ panic = false }: { panic?: boolean }) {
+export default function ShortcutRecorder({
+  panic = false,
+  kind,
+}: {
+  panic?: boolean
+  kind?: 'lastShow' | 'lastCopy'
+}) {
   const t = useT()
-  const shortcut = useSettings((s) => (panic ? s.panic : s.shortcut))
-  const saveShortcut = useSettings((s) => (panic ? s.setPanicShortcut : s.setShortcut))
+  const isLast = kind === 'lastShow' || kind === 'lastCopy'
+  const shortcut = useSettings((s) =>
+    kind === 'lastShow'
+      ? s.last.show
+      : kind === 'lastCopy'
+        ? s.last.copy
+        : panic
+          ? s.panic
+          : s.shortcut,
+  )
   const click = useSettings((s) => s.shortcut.click)
   const button = useSettings((s) => s.shortcut.button)
   const [recording, setRecording] = useState(false)
@@ -44,10 +66,59 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
         return false
       }
       const current = useSettings.getState()
+      if (kind) {
+        if (!lastShortcutKeyed(built.accelerator)) {
+          setError(
+            t(
+              'Last answer shortcuts need a key, for example Ctrl+Alt+L',
+              '마지막 답 단축키는 Ctrl+Alt+L처럼 키가 필요합니다',
+            ),
+          )
+          setPreview('')
+          return false
+        }
+        const other = kind === 'lastShow' ? current.last.copy : current.last.show
+        if (lastShortcutConflicts(built.accelerator, current.shortcut, current.panic, other)) {
+          setError(
+            t(
+              'That combination conflicts with the other shortcut',
+              '다른 단축키와 충돌하는 조합입니다',
+            ),
+          )
+          setPreview('')
+          return false
+        }
+        const show = kind === 'lastShow' ? built.accelerator : current.last.show.accelerator
+        const copy = kind === 'lastCopy' ? built.accelerator : current.last.copy.accelerator
+        try {
+          await setLastShortcuts(show, copy)
+          current.setLastShortcut(kind === 'lastShow' ? 'show' : 'copy', built.accelerator, built.display)
+          return true
+        } catch {
+          setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
+          return false
+        }
+      }
       const nextClick = panic ? false : isModifierOnly(built.accelerator) ? click : false
       const answer = panic ? current.shortcut : { accelerator: built.accelerator, click: nextClick }
       const panicSpec = panic ? { accelerator: built.accelerator } : current.panic
       if (shortcutConflicts(answer, panicSpec)) {
+        setError(
+          t(
+            'That combination conflicts with the other shortcut',
+            '다른 단축키와 충돌하는 조합입니다',
+          ),
+        )
+        setPreview('')
+        return false
+      }
+      if (
+        (panic && lastShortcutConflicts(current.last.show.accelerator, current.shortcut, { accelerator: built.accelerator }, current.last.copy)) ||
+        (panic && lastShortcutConflicts(current.last.copy.accelerator, current.shortcut, { accelerator: built.accelerator }, current.last.show)) ||
+        (!panic &&
+          (lastShortcutConflicts(current.last.show.accelerator, { accelerator: built.accelerator, click: nextClick }, current.panic, current.last.copy) ||
+            lastShortcutConflicts(current.last.copy.accelerator, { accelerator: built.accelerator, click: nextClick }, current.panic, current.last.show)))
+      ) {
         setError(
           t(
             'That combination conflicts with the other shortcut',
@@ -67,7 +138,8 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
             useSettings.getState().setFree({ enabled: false })
           }
         }
-        saveShortcut(built.accelerator, built.display)
+        if (panic) current.setPanicShortcut(built.accelerator, built.display)
+        else current.setShortcut(built.accelerator, built.display)
         return true
       } catch {
         setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
@@ -116,7 +188,7 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
       window.removeEventListener('keyup', onUp, true)
       window.removeEventListener('blur', onBlur)
     }
-  }, [recording, t, saveShortcut, panic, click, button])
+  }, [recording, t, panic, click, button, kind])
 
   useEffect(() => {
     if (!recording) return
@@ -125,6 +197,19 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
       void setShortcutRecording(false).catch(() => {})
     }
   }, [recording])
+
+  const clearLast = async () => {
+    const current = useSettings.getState()
+    const show = kind === 'lastShow' ? '' : current.last.show.accelerator
+    const copy = kind === 'lastCopy' ? '' : current.last.copy.accelerator
+    try {
+      await setLastShortcuts(show, copy)
+      current.setLastShortcut(kind === 'lastShow' ? 'show' : 'copy', '', '')
+      setError('')
+    } catch {
+      setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
+    }
+  }
 
   const start = () => {
     setError('')
@@ -155,7 +240,7 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
         <span className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-sm text-zinc-200">
           {recording
             ? preview || t('Press a combination…', '조합을 누르세요…')
-            : `${shortcut.display}${!panic && click ? ` + ${clickText}` : ''}`}
+            : `${shortcut.display || t('Not set', '설정 안 됨')}${!panic && !isLast && click ? ` + ${clickText}` : ''}`}
         </span>
         <Button
           variant={recording ? 'secondary' : 'primary'}
@@ -164,6 +249,11 @@ export default function ShortcutRecorder({ panic = false }: { panic?: boolean })
         >
           {recording ? t('Recording… (Esc to cancel)', '녹화 중… (Esc 취소)') : t('Change', '변경')}
         </Button>
+        {isLast && !recording && shortcut.display && (
+          <Button variant="secondary" onClick={() => void clearLast()}>
+            {t('Clear', '지우기')}
+          </Button>
+        )}
       </div>
       {recording && (
         <p className="text-xs text-zinc-500">

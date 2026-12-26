@@ -4,6 +4,8 @@ import {
   commitsOnBlur,
   isModifierOnly,
   keyName,
+  lastShortcutConflicts,
+  lastShortcutKeyed,
   modifierName,
   shortcutConflicts,
 } from './shortcutKeys'
@@ -55,5 +57,16 @@ describe('shortcutKeys', () => {
     expect(shortcutConflicts({ accelerator: 'Control+Alt+Q', click: false }, { accelerator: 'Control+Alt' })).toBe(true)
     expect(shortcutConflicts({ ...answer, click: false }, { accelerator: 'Alt+Shift' })).toBe(false)
     expect(shortcutConflicts({ accelerator: 'Control+Alt+Q' }, { accelerator: 'Control+Alt+Q' })).toBe(true)
+  })
+  it('requires keys for last-answer shortcuts and checks all other shortcuts', () => {
+    expect(lastShortcutKeyed('Control+Alt+L')).toBe(true)
+    expect(lastShortcutKeyed('Control+Alt')).toBe(false)
+    const answer = { accelerator: 'Control+Alt', click: true }
+    const panic = { accelerator: 'Control+Alt+Shift+X' }
+    expect(lastShortcutConflicts('Control+Shift+L', answer, panic, { accelerator: '' })).toBe(false)
+    expect(lastShortcutConflicts('Control+Alt+L', answer, panic, { accelerator: '' })).toBe(true)
+    expect(lastShortcutConflicts('Control+Alt', answer, panic, { accelerator: '' })).toBe(true)
+    expect(lastShortcutConflicts('Control+Alt+Shift+X', answer, panic, { accelerator: '' })).toBe(true)
+    expect(lastShortcutConflicts('Control+Shift+L', answer, panic, { accelerator: 'Control+Shift+L' })).toBe(true)
   })
 })

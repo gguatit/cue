@@ -70,6 +70,26 @@ export function shortcutConflicts(
   return false
 }
 
+export function lastShortcutKeyed(accel: string): boolean {
+  const parsed = parseAccelerator(accel)
+  return parsed !== null && parsed.key !== null
+}
+
+export function lastShortcutConflicts(
+  candidate: string,
+  answer: { accelerator: string; click?: boolean },
+  panic: { accelerator: string },
+  other: { accelerator: string },
+): boolean {
+  if (!candidate) return false
+  if (!lastShortcutKeyed(candidate)) return true
+  const spec = { accelerator: candidate }
+  if (other.accelerator && shortcutConflicts(spec, other)) return true
+  if (shortcutConflicts(spec, panic)) return true
+  if (shortcutConflicts(spec, answer)) return true
+  return false
+}
+
 export function modifierName(key: string): string | null {
   return MODIFIERS[key] ?? null
 }

@@ -198,6 +198,7 @@ fn main() {
             commands::set_mouse_trigger,
             commands::set_gesture_test,
             commands::set_panic_shortcut,
+            commands::set_last_shortcuts,
             commands::set_shortcut_recording,
             commands::shortcut_installed,
             commands::capture_and_answer,

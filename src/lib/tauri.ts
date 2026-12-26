@@ -93,6 +93,8 @@ export const regenerateCueAir = () => invoke<CueAirInfo>('regenerate_cue_air')
 export const publishCueAir = (answer: string) => invoke<void>('publish_cue_air', { answer })
 export const setPanicShortcut = (accelerator: string) =>
   invoke<void>('set_panic_shortcut', { accelerator })
+export const setLastShortcuts = (showAccel: string, copyAccel: string) =>
+  invoke<void>('set_last_shortcuts', { showAccel, copyAccel })
 export const setShortcutRecording = (recording: boolean) => invoke<void>('set_shortcut_recording', { recording })
 export const shortcutInstalled = () => invoke<boolean>('shortcut_installed')
 export const trayIconShown = () => invoke<boolean>('tray_icon_shown')
@@ -121,10 +123,15 @@ export const hasApiKey = (preset: string) => invoke<boolean>('has_api_key', { pr
 export const clearApiKey = (preset: string) => invoke<void>('clear_api_key', { preset })
 export const checkExtra = (preset: string, model: string, extraJson: string) =>
   invoke<string[]>('check_extra', { preset, model, extraJson })
-export const testConnection = (preset: string, baseUrl: string, model: string, extraJson: string) =>
-  invoke<boolean>('test_connection', { preset, baseUrl, model, extraJson })
-export const listModels = (preset: string, baseUrl: string) =>
-  invoke<string[]>('list_models', { preset, baseUrl })
+export const testConnection = (
+  preset: string,
+  baseUrl: string,
+  model: string,
+  extraJson: string,
+  localOnly = false,
+) => invoke<boolean>('test_connection', { preset, baseUrl, model, extraJson, localOnly })
+export const listModels = (preset: string, baseUrl: string, localOnly = false) =>
+  invoke<string[]>('list_models', { preset, baseUrl, localOnly })
 export interface Verification {
   matched: boolean
   candidatesMatched?: boolean
@@ -194,6 +201,10 @@ export const captureAndAnswer = (
   consensus = false,
   verifyModel = '',
   fallbackModel = '',
+  fallbackProfilePreset = '',
+  fallbackProfileBaseUrl = '',
+  fallbackProfileModel = '',
+  localOnly = false,
   prepareOverlay = false,
   stream = false,
   textPosition: OverlayPosition = 'bottom-right',
@@ -216,6 +227,10 @@ export const captureAndAnswer = (
     consensus,
     verifyModel,
     fallbackModel,
+    fallbackProfilePreset,
+    fallbackProfileBaseUrl,
+    fallbackProfileModel,
+    localOnly,
     prepareOverlay,
     stream,
     textPosition,

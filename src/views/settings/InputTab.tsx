@@ -141,6 +141,25 @@ export default function InputTab() {
             )}
           </p>
         </div>
+        <div className="space-y-3 border-t border-separator pt-3">
+          <p className="text-[13px] font-medium text-ink">
+            {t('Last answer shortcuts (optional)', '마지막 답 단축키 (선택)')}
+          </p>
+          <div>
+            <p className="mb-2 text-xs text-ink-3">{t('Show last answer', '마지막 답 다시 보기')}</p>
+            <ShortcutRecorder kind="lastShow" />
+          </div>
+          <div>
+            <p className="mb-2 text-xs text-ink-3">{t('Copy last answer', '마지막 답 복사')}</p>
+            <ShortcutRecorder kind="lastCopy" />
+          </div>
+          <p className="text-xs text-ink-3">
+            {t(
+              'Optional global shortcuts. Leave them empty to turn them off. They need a key, such as Ctrl+Alt+L.',
+              '선택적 전역 단축키입니다. 비워 두면 꺼집니다. Ctrl+Alt+L처럼 키가 필요합니다.',
+            )}
+          </p>
+        </div>
         <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
           <p className="font-medium">{t('Shortcut conflicts', '단축키 충돌')}</p>
           <p className="mt-1">

@@ -140,6 +140,50 @@ describe('mergeSettings', () => {
     expect(mergeSettings({ display: { textPosition: 'bad' } }).display.textPosition).toBe('bottom-right')
   })
 
+  it('merges local-only and cross-provider fallback settings', () => {
+    const merged = mergeSettings({
+      privacy: { localOnly: true },
+      provider: {
+        fallbackProfile: {
+          preset: 'openai',
+          baseUrl: 'https://evil.example/v1',
+          model: 'gpt-4o',
+        },
+      },
+    })
+    expect(merged.privacy.localOnly).toBe(true)
+    expect(merged.provider.fallbackProfile).toEqual({
+      preset: 'openai',
+      baseUrl: PRESETS.openai.baseUrl,
+      model: 'gpt-4o',
+    })
+    expect(
+      mergeSettings({ provider: { fallbackProfile: { preset: 'custom', baseUrl: 'http://127.0.0.1:11434/v1', model: 'm' } } })
+        .provider.fallbackProfile,
+    ).toEqual({ preset: 'custom', baseUrl: 'http://127.0.0.1:11434/v1', model: 'm' })
+    expect(mergeSettings({ provider: { fallbackProfile: { preset: 'bad', model: 'm' } } }).provider.fallbackProfile).toEqual(defaults.provider.fallbackProfile)
+  })
+
+  it('keeps valid last-answer shortcuts and drops conflicts', () => {
+    const valid = mergeSettings({
+      last: {
+        show: { accelerator: 'Control+Alt+L', display: 'Ctrl + Alt + L' },
+        copy: { accelerator: 'Control+Alt+C', display: 'Ctrl + Alt + C' },
+      },
+    })
+    expect(valid.last.show.accelerator).toBe('Control+Alt+L')
+    expect(valid.last.copy.accelerator).toBe('Control+Alt+C')
+    const conflict = mergeSettings({
+      last: {
+        show: { accelerator: 'Control+Alt+Q', display: 'Ctrl + Alt + Q' },
+        copy: { accelerator: 'Control+Alt', display: 'Ctrl + Alt' },
+      },
+      panic: { accelerator: 'Control+Alt+Shift+P', display: 'Ctrl + Alt + Shift + P' },
+    })
+    expect(conflict.last.show.accelerator).toBe('')
+    expect(conflict.last.copy.accelerator).toBe('')
+  })
+
   it('merges stored descriptive answer settings', () => {
     const merged = mergeSettings({ provider: { answerType: 'text', paraphrase: true } })
     expect(merged.provider.answerType).toBe('text')
@@ -319,7 +363,7 @@ describe('answer and privacy setters', () => {
       level: 'concise',
       showUsage: true,
     })
-    expect(useSettings.getState().privacy).toEqual({ crop: true })
+    expect(useSettings.getState().privacy).toEqual({ crop: true, localOnly: false })
   })
 })
 

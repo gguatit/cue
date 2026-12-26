@@ -601,6 +601,20 @@ const messages: Record<string, string> = {
   "AI {ms}ms": "AI {ms}ms",
   "First token {ms}ms": "最初のトークン {ms}ms",
   "Total {ms}ms": "合計 {ms}ms",
+  "Local-only mode is on. Only loopback endpoints are allowed": "ローカル専用モードがオンです。ループバックエンドポイントのみ許可されています",
+  "Local only": "ローカルのみ",
+  "Blocks every non-loopback AI request. Only Custom loopback endpoints such as Ollama or LM Studio are allowed.": "ループバック以外のすべての AI リクエストをブロックします。Ollama や LM Studio などの Custom ループバックエンドポイントのみ許可されます。",
+  "Local-only mode is on. This provider is not a loopback endpoint, so requests will be blocked.": "ローカル専用モードがオンです。このプロバイダーはループバックエンドポイントではないため、リクエストはブロックされます。",
+  "Cross-provider fallback profile (optional)": "他プロバイダーのフォールバックプロファイル（任意）",
+  "Fallback base URL": "フォールバックのベース URL",
+  "Fallback model": "フォールバックモデル",
+  "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "メインプロバイダーがネットワーク・サーバー・タイムアウト・プロトコルエラーで失敗した場合、Cue はこのプロバイダーとモデルでもう一度試します。このプロバイダーに保存されたキーを使用し、ループバックエンドポイントにはキーは不要です。",
+  "Local-only mode ignores a non-loopback fallback profile.": "ローカル専用モードでは、ループバック以外のフォールバックプロファイルは使用されません。",
+  "Last answer shortcuts (optional)": "最後の回答ショートカット（任意）",
+  "Show last answer": "最後の回答を表示",
+  "Copy last answer": "最後の回答をコピー",
+  "Optional global shortcuts. Leave them empty to turn them off. They need a key, such as Ctrl+Alt+L.": "任意のグローバルショートカットです。空にするとオフになります。Ctrl+Alt+L のようにキーが必要です。",
+  "Last answer shortcuts need a key, for example Ctrl+Alt+L": "最後の回答ショートカットには Ctrl+Alt+L のようなキーが必要です",
 }
 
 export default messages

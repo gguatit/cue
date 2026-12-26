@@ -139,6 +139,50 @@ fn verify_provider<'a>(
     }
 }
 
+struct FallbackProfile {
+    preset: String,
+    base_url: String,
+    model: String,
+    key: String,
+}
+
+impl FallbackProfile {
+    fn provider(&self) -> crate::ai::Provider<'_> {
+        crate::ai::Provider {
+            preset: &self.preset,
+            base_url: &self.base_url,
+            model: &self.model,
+            extra: "",
+            key: &self.key,
+        }
+    }
+}
+
+fn resolve_fallback_profile(
+    preset: &str,
+    base_url: &str,
+    model: &str,
+    local_only: bool,
+) -> Option<FallbackProfile> {
+    let preset = preset.trim();
+    let model = model.trim();
+    if preset.is_empty() || model.is_empty() {
+        return None;
+    }
+    let base_url = base_url.trim();
+    crate::ai::validate_base_url(preset, base_url).ok()?;
+    if local_only && !crate::ai::is_local_endpoint(preset, base_url) {
+        return None;
+    }
+    let key = provider_key(preset, base_url).ok()?;
+    Some(FallbackProfile {
+        preset: preset.to_string(),
+        base_url: base_url.to_string(),
+        model: model.to_string(),
+        key,
+    })
+}
+
 type ChoiceResult = Result<(Vec<String>, Option<crate::ai::Usage>, bool), String>;
 
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
@@ -183,6 +227,7 @@ async fn answers_with_fallback(
     client: &reqwest::Client,
     provider: &crate::ai::Provider<'_>,
     fallback: Option<&crate::ai::Provider<'_>>,
+    fallback_profile: Option<&FallbackProfile>,
     b64: &str,
     cx: i32,
     cy: i32,
@@ -192,23 +237,22 @@ async fn answers_with_fallback(
 ) -> Result<(Vec<String>, Option<crate::ai::Usage>, bool), String> {
     match crate::ai::request_answers_from(client, provider, b64, cx, cy, w, h, started).await {
         Ok((answers, usage)) => Ok((answers, usage, false)),
-        Err(error)
-            if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
-        {
-            crate::ai::request_answers_from(
-                client,
-                fallback.unwrap(),
-                b64,
-                cx,
-                cy,
-                w,
-                h,
-                started,
-            )
-            .await
-            .map(|(answers, usage)| (answers, usage, true))
+        Err(error) => {
+            if let Some(fb) = fallback.filter(|_| crate::ai::fallback_allowed(&error)) {
+                return crate::ai::request_answers_from(client, fb, b64, cx, cy, w, h, started)
+                    .await
+                    .map(|(answers, usage)| (answers, usage, true));
+            }
+            if let Some(profile) = fallback_profile
+                .filter(|_| crate::ai::profile_fallback_allowed(&error))
+            {
+                let fb = profile.provider();
+                return crate::ai::request_answers_from(client, &fb, b64, cx, cy, w, h, started)
+                    .await
+                    .map(|(answers, usage)| (answers, usage, true));
+            }
+            Err(error)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -216,6 +260,7 @@ async fn answers_with_highlight_fallback(
     client: &reqwest::Client,
     provider: &crate::ai::Provider<'_>,
     fallback: Option<&crate::ai::Provider<'_>>,
+    fallback_profile: Option<&FallbackProfile>,
     b64: &str,
     cx: i32,
     cy: i32,
@@ -235,21 +280,26 @@ async fn answers_with_highlight_fallback(
         .await
     {
         Ok((answers, usage, box_)) => Ok((answers, usage, box_, false)),
-        Err(error) if fallback.is_some() && crate::ai::fallback_allowed(&error) => {
-            crate::ai::request_answers_highlight_from(
-                client,
-                fallback.unwrap(),
-                b64,
-                cx,
-                cy,
-                w,
-                h,
-                started,
-            )
-            .await
-            .map(|(answers, usage, box_)| (answers, usage, box_, true))
+        Err(error) => {
+            if let Some(fb) = fallback.filter(|_| crate::ai::fallback_allowed(&error)) {
+                return crate::ai::request_answers_highlight_from(
+                    client, fb, b64, cx, cy, w, h, started,
+                )
+                .await
+                .map(|(answers, usage, box_)| (answers, usage, box_, true));
+            }
+            if let Some(profile) = fallback_profile
+                .filter(|_| crate::ai::profile_fallback_allowed(&error))
+            {
+                let fb = profile.provider();
+                return crate::ai::request_answers_highlight_from(
+                    client, &fb, b64, cx, cy, w, h, started,
+                )
+                .await
+                .map(|(answers, usage, box_)| (answers, usage, box_, true));
+            }
+            Err(error)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -275,6 +325,7 @@ async fn text_with_fallback(
     client: &reqwest::Client,
     provider: &crate::ai::Provider<'_>,
     fallback: Option<&crate::ai::Provider<'_>>,
+    fallback_profile: Option<&FallbackProfile>,
     capture: &crate::capture::Capture,
     paraphrase: bool,
     language: &str,
@@ -282,33 +333,31 @@ async fn text_with_fallback(
     started: Instant,
 ) -> Result<(String, Option<crate::ai::Usage>, bool), String> {
     match crate::ai::request_text_from(
-        client,
-        provider,
-        capture,
-        paraphrase,
-        language,
-        level,
-        started,
+        client, provider, capture, paraphrase, language, level, started,
     )
     .await
     {
         Ok((text, usage)) => Ok((text, usage, false)),
-        Err(error)
-            if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
-        {
-            crate::ai::request_text_from(
-                client,
-                fallback.unwrap(),
-                capture,
-                paraphrase,
-                language,
-                level,
-                started,
-            )
-            .await
-            .map(|(text, usage)| (text, usage, true))
+        Err(error) => {
+            if let Some(fb) = fallback.filter(|_| crate::ai::fallback_allowed(&error)) {
+                return crate::ai::request_text_from(
+                    client, fb, capture, paraphrase, language, level, started,
+                )
+                .await
+                .map(|(text, usage)| (text, usage, true));
+            }
+            if let Some(profile) = fallback_profile
+                .filter(|_| crate::ai::profile_fallback_allowed(&error))
+            {
+                let fb = profile.provider();
+                return crate::ai::request_text_from(
+                    client, &fb, capture, paraphrase, language, level, started,
+                )
+                .await
+                .map(|(text, usage)| (text, usage, true));
+            }
+            Err(error)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -316,6 +365,7 @@ async fn free_with_fallback(
     client: &reqwest::Client,
     provider: &crate::ai::Provider<'_>,
     fallback: Option<&crate::ai::Provider<'_>>,
+    fallback_profile: Option<&FallbackProfile>,
     capture: &crate::capture::Capture,
     paraphrase: bool,
     instruction: &str,
@@ -336,23 +386,40 @@ async fn free_with_fallback(
     .await
     {
         Ok((text, usage)) => Ok((text, usage, false)),
-        Err(error)
-            if fallback.is_some() && crate::ai::fallback_allowed(&error) =>
-        {
-            crate::ai::request_free_from(
-                client,
-                fallback.unwrap(),
-                capture,
-                paraphrase,
-                instruction,
-                language,
-                level,
-                started,
-            )
-            .await
-            .map(|(text, usage)| (text, usage, true))
+        Err(error) => {
+            if let Some(fb) = fallback.filter(|_| crate::ai::fallback_allowed(&error)) {
+                return crate::ai::request_free_from(
+                    client,
+                    fb,
+                    capture,
+                    paraphrase,
+                    instruction,
+                    language,
+                    level,
+                    started,
+                )
+                .await
+                .map(|(text, usage)| (text, usage, true));
+            }
+            if let Some(profile) = fallback_profile
+                .filter(|_| crate::ai::profile_fallback_allowed(&error))
+            {
+                let fb = profile.provider();
+                return crate::ai::request_free_from(
+                    client,
+                    &fb,
+                    capture,
+                    paraphrase,
+                    instruction,
+                    language,
+                    level,
+                    started,
+                )
+                .await
+                .map(|(text, usage)| (text, usage, true));
+            }
+            Err(error)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -369,6 +436,7 @@ async fn streamed_text(
     state: &AppState,
     provider: &crate::ai::Provider<'_>,
     fallback: Option<&crate::ai::Provider<'_>>,
+    fallback_profile: Option<&FallbackProfile>,
     capture: &crate::capture::Capture,
     free_instruction: Option<&str>,
     language: &str,
@@ -468,6 +536,7 @@ async fn streamed_text(
                         &state.http,
                         provider,
                         fallback,
+                        fallback_profile,
                         capture,
                         false,
                         instruction,
@@ -482,6 +551,7 @@ async fn streamed_text(
                         &state.http,
                         provider,
                         fallback,
+                        fallback_profile,
                         capture,
                         false,
                         language,
@@ -613,6 +683,10 @@ pub async fn capture_and_answer(
     consensus: bool,
     verify_model: String,
     fallback_model: String,
+    fallback_profile_preset: String,
+    fallback_profile_base_url: String,
+    fallback_profile_model: String,
+    local_only: bool,
     prepare_overlay: bool,
     stream: bool,
     text_position: String,
@@ -630,6 +704,7 @@ pub async fn capture_and_answer(
     let mine = *cancel_rx.borrow();
     let work = async {
     let work_started = Instant::now();
+    crate::ai::validate_local_only(local_only, &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
     let key = provider_key(&preset, &base_url)?;
     if prepare_overlay {
@@ -727,6 +802,12 @@ pub async fn capture_and_answer(
     let fallback_name = fallback_model.trim();
     let fallback = (!fallback_name.is_empty() && fallback_name != model)
         .then(|| verify_provider(&preset, &base_url, fallback_name, &key));
+    let fallback_profile = resolve_fallback_profile(
+        &fallback_profile_preset,
+        &fallback_profile_base_url,
+        &fallback_profile_model,
+        local_only,
+    );
     if mode == "free" {
         if stream && !paraphrase {
             return match streamed_text(
@@ -734,6 +815,7 @@ pub async fn capture_and_answer(
                 state.inner(),
                 &provider,
                 fallback.as_ref(),
+                fallback_profile.as_ref(),
                 &cap,
                 Some(&free_instruction),
                 &language,
@@ -762,6 +844,7 @@ pub async fn capture_and_answer(
             &state.http,
             &provider,
             fallback.as_ref(),
+            fallback_profile.as_ref(),
             &cap,
             paraphrase,
             &free_instruction,
@@ -792,6 +875,7 @@ pub async fn capture_and_answer(
                     &state.http,
                     &provider,
                     fallback.as_ref(),
+                    fallback_profile.as_ref(),
                     &cap.b64,
                     cap.cursor_x,
                     cap.cursor_y,
@@ -865,6 +949,7 @@ pub async fn capture_and_answer(
                         &state.http,
                         &provider,
                         fallback.as_ref(),
+                        fallback_profile.as_ref(),
                         &cap.b64,
                         cap.cursor_x,
                         cap.cursor_y,
@@ -911,6 +996,7 @@ pub async fn capture_and_answer(
                 &state.http,
                 &provider,
                 fallback.as_ref(),
+                fallback_profile.as_ref(),
                 &cap.b64,
                 cap.cursor_x,
                 cap.cursor_y,
@@ -945,6 +1031,7 @@ pub async fn capture_and_answer(
                     state.inner(),
                     &provider,
                     fallback.as_ref(),
+                    fallback_profile.as_ref(),
                     &cap,
                     None,
                     &language,
@@ -973,6 +1060,7 @@ pub async fn capture_and_answer(
                 &state.http,
                 &provider,
                 fallback.as_ref(),
+                fallback_profile.as_ref(),
                 &cap,
                 paraphrase,
                 &language,
@@ -1430,7 +1518,9 @@ pub async fn test_connection(
     base_url: String,
     model: String,
     extra_json: String,
+    local_only: Option<bool>,
 ) -> Result<bool, String> {
+    crate::ai::validate_local_only(local_only.unwrap_or(false), &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
     let key = provider_key(&preset, &base_url)?;
     let p = crate::ai::Provider {
@@ -1448,7 +1538,9 @@ pub async fn list_models(
     state: tauri::State<'_, AppState>,
     preset: String,
     base_url: String,
+    local_only: Option<bool>,
 ) -> Result<Vec<String>, String> {
+    crate::ai::validate_local_only(local_only.unwrap_or(false), &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
     let key = provider_key(&preset, &base_url)?;
     crate::models::list_models(&state.http, &preset, &base_url, &key).await
@@ -1642,6 +1734,11 @@ pub fn set_gesture_test(enabled: bool) {
 #[tauri::command]
 pub fn set_panic_shortcut(accelerator: String) -> Result<(), String> {
     crate::shortcut::set_panic_spec(&accelerator)
+}
+
+#[tauri::command]
+pub fn set_last_shortcuts(show_accel: String, copy_accel: String) -> Result<(), String> {
+    crate::shortcut::set_last_shortcuts(&show_accel, &copy_accel)
 }
 
 #[tauri::command]

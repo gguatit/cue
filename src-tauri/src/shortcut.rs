@@ -346,6 +346,10 @@ fn conflicts(answer: ShortcutSpec, click: bool, panic: ShortcutSpec) -> bool {
     }
 }
 
+fn pair_conflicts(a: ShortcutSpec, a_click: bool, b: ShortcutSpec) -> bool {
+    conflicts(a, a_click, b) || conflicts(b, false, a)
+}
+
 #[derive(Default)]
 struct MouseRuntime {
     config: MouseTriggerConfig,
@@ -356,6 +360,8 @@ pub struct HookCtx {
     pub app: AppHandle,
     pub spec: Mutex<Option<ShortcutSpec>>,
     pub panic: Mutex<Option<ShortcutSpec>>,
+    pub last_show: Mutex<Option<ShortcutSpec>>,
+    pub last_copy: Mutex<Option<ShortcutSpec>>,
     pub settings: Mutex<()>,
     pub recording: AtomicBool,
     pub hook_installed: AtomicBool,
@@ -381,6 +387,10 @@ static MODS_LATCH: AtomicBool = AtomicBool::new(false);
 static KEY_LATCH: AtomicBool = AtomicBool::new(false);
 static PANIC_MODS_LATCH: AtomicBool = AtomicBool::new(false);
 static PANIC_KEY_LATCH: AtomicBool = AtomicBool::new(false);
+static LAST_SHOW_MODS_LATCH: AtomicBool = AtomicBool::new(false);
+static LAST_SHOW_KEY_LATCH: AtomicBool = AtomicBool::new(false);
+static LAST_COPY_MODS_LATCH: AtomicBool = AtomicBool::new(false);
+static LAST_COPY_KEY_LATCH: AtomicBool = AtomicBool::new(false);
 // vkCode whose down/up events are consumed so the hotkey never reaches the foreground app.
 static SUPPRESS: AtomicU32 = AtomicU32::new(0);
 static MOUSE_LATCH: AtomicBool = AtomicBool::new(false);
@@ -395,6 +405,8 @@ pub fn install(app: &AppHandle, spec: ShortcutSpec) {
         app: app.clone(),
         spec: Mutex::new(None),
         panic: Mutex::new(None),
+        last_show: Mutex::new(None),
+        last_copy: Mutex::new(None),
         settings: Mutex::new(()),
         recording: AtomicBool::new(false),
         hook_installed: AtomicBool::new(false),
@@ -528,8 +540,17 @@ pub fn set_spec(accel: &str, click: bool, button: &str) -> Result<(), String> {
     let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
     if let Ok(panic) = ctx.panic.lock() {
         if let Some(panic) = *panic {
-            if conflicts(spec, click, panic) {
+            if pair_conflicts(spec, click, panic) {
                 return Err("shortcut".into());
+            }
+        }
+    }
+    for slot in [&ctx.last_show, &ctx.last_copy] {
+        if let Ok(last) = slot.lock() {
+            if let Some(last) = *last {
+                if pair_conflicts(spec, click, last) {
+                    return Err("shortcut".into());
+                }
             }
         }
     }
@@ -631,13 +652,71 @@ pub fn set_panic_spec(accel: &str) -> Result<(), String> {
     let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
     if let Ok(answer) = ctx.spec.lock() {
         if let Some(answer) = *answer {
-            if conflicts(answer, ctx.answer_click.load(Ordering::Relaxed), spec) {
+            if pair_conflicts(answer, ctx.answer_click.load(Ordering::Relaxed), spec) {
                 return Err("shortcut".into());
+            }
+        }
+    }
+    for slot in [&ctx.last_show, &ctx.last_copy] {
+        if let Ok(last) = slot.lock() {
+            if let Some(last) = *last {
+                if pair_conflicts(spec, false, last) {
+                    return Err("shortcut".into());
+                }
             }
         }
     }
     let mut g = ctx.panic.lock().map_err(|_| "shortcut")?;
     *g = Some(spec);
+    Ok(())
+}
+
+fn parse_last(accel: &str) -> Result<Option<ShortcutSpec>, String> {
+    if accel.trim().is_empty() {
+        return Ok(None);
+    }
+    let spec = ShortcutSpec::parse(accel)?;
+    if spec.key.is_none() {
+        return Err("shortcut".into());
+    }
+    Ok(Some(spec))
+}
+
+pub fn set_last_shortcuts(show_accel: &str, copy_accel: &str) -> Result<(), String> {
+    let show = parse_last(show_accel)?;
+    let copy = parse_last(copy_accel)?;
+    let ctx = CTX.get().ok_or("shortcut")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    if let Ok(answer) = ctx.spec.lock() {
+        if let Some(answer) = *answer {
+            let click = ctx.answer_click.load(Ordering::Relaxed);
+            for candidate in [show, copy].into_iter().flatten() {
+                if pair_conflicts(answer, click, candidate) {
+                    return Err("shortcut".into());
+                }
+            }
+        }
+    }
+    if let Ok(panic) = ctx.panic.lock() {
+        if let Some(panic) = *panic {
+            for candidate in [show, copy].into_iter().flatten() {
+                if pair_conflicts(panic, false, candidate) {
+                    return Err("shortcut".into());
+                }
+            }
+        }
+    }
+    if let (Some(show_spec), Some(copy_spec)) = (show, copy) {
+        if pair_conflicts(show_spec, false, copy_spec) {
+            return Err("shortcut".into());
+        }
+    }
+    *ctx.last_show.lock().map_err(|_| "shortcut")? = show;
+    *ctx.last_copy.lock().map_err(|_| "shortcut")? = copy;
+    LAST_SHOW_MODS_LATCH.store(false, Ordering::Relaxed);
+    LAST_SHOW_KEY_LATCH.store(false, Ordering::Relaxed);
+    LAST_COPY_MODS_LATCH.store(false, Ordering::Relaxed);
+    LAST_COPY_KEY_LATCH.store(false, Ordering::Relaxed);
     Ok(())
 }
 
@@ -651,6 +730,10 @@ pub fn set_recording(recording: bool) {
             KEY_LATCH.store(false, Ordering::Relaxed);
             PANIC_MODS_LATCH.store(false, Ordering::Relaxed);
             PANIC_KEY_LATCH.store(false, Ordering::Relaxed);
+            LAST_SHOW_MODS_LATCH.store(false, Ordering::Relaxed);
+            LAST_SHOW_KEY_LATCH.store(false, Ordering::Relaxed);
+            LAST_COPY_MODS_LATCH.store(false, Ordering::Relaxed);
+            LAST_COPY_KEY_LATCH.store(false, Ordering::Relaxed);
             SUPPRESS.store(0, Ordering::Relaxed);
             MOUSE_LATCH.store(false, Ordering::Relaxed);
             MOUSE_SUPPRESS.store(0, Ordering::Relaxed);
@@ -751,6 +834,26 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                             ) {
                                 fire_panic(ctx);
                                 fired = true;
+                            }
+                        }
+                    }
+                    if !fired {
+                        if let Ok(guard) = ctx.last_show.try_lock() {
+                            if let Some(spec) = *guard {
+                                if check_spec(spec, kb, group, down, up, &LAST_SHOW_MODS_LATCH, &LAST_SHOW_KEY_LATCH) {
+                                    fire_last(ctx, true);
+                                    fired = true;
+                                }
+                            }
+                        }
+                    }
+                    if !fired {
+                        if let Ok(guard) = ctx.last_copy.try_lock() {
+                            if let Some(spec) = *guard {
+                                if check_spec(spec, kb, group, down, up, &LAST_COPY_MODS_LATCH, &LAST_COPY_KEY_LATCH) {
+                                    fire_last(ctx, false);
+                                    fired = true;
+                                }
                             }
                         }
                     }
@@ -1051,6 +1154,10 @@ fn fire_panic(ctx: &HookCtx) {
     let _ = ctx.app.emit("panic", ());
 }
 
+fn fire_last(ctx: &HookCtx, show: bool) {
+    let _ = ctx.app.emit(if show { "show-last" } else { "copy-last" }, ());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1129,6 +1236,20 @@ mod tests {
         assert!(conflicts(keyed_answer, false, answer));
         assert!(!conflicts(answer, false, unrelated));
         assert!(conflicts(panic, false, panic));
+    }
+
+    #[test]
+    fn pair_conflicts_cover_click_and_keyed_shortcuts() {
+        let answer = ShortcutSpec::parse("Control+Alt").unwrap();
+        let conflict = ShortcutSpec::parse("Control+Alt+L").unwrap();
+        let last = ShortcutSpec::parse("Control+Shift+L").unwrap();
+        let panic = ShortcutSpec::parse("Control+Alt+Shift+X").unwrap();
+        assert!(!pair_conflicts(answer, true, last));
+        assert!(pair_conflicts(answer, true, conflict));
+        assert!(!pair_conflicts(answer, false, last));
+        assert!(pair_conflicts(answer, false, conflict));
+        assert!(pair_conflicts(last, false, last));
+        assert!(!pair_conflicts(panic, false, last));
     }
 
     #[test]

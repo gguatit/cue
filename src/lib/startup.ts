@@ -7,6 +7,7 @@ import {
   setFreeShortcut,
   setGuard,
   setHideFromTaskbar,
+  setLastShortcuts,
   setMouseTrigger,
   setOverlayPrewarm,
   setPanicShortcut,
@@ -109,6 +110,9 @@ export async function runStartup(): Promise<void> {
     useAnswer.getState().logError('shortcut'),
   )
   await setPanicShortcut(s.panic.accelerator).catch(() =>
+    useAnswer.getState().logError('shortcut'),
+  )
+  await setLastShortcuts(s.last.show.accelerator, s.last.copy.accelerator).catch(() =>
     useAnswer.getState().logError('shortcut'),
   )
   await peripheral

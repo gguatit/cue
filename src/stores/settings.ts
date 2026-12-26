@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
   isModifierOnly,
+  lastShortcutConflicts,
   shortcutConflicts,
   type MouseButton,
 } from '../lib/shortcutKeys'
@@ -67,6 +68,10 @@ export interface Settings {
   free: { enabled: boolean; button: MouseButton; instruction: string }
   mouse: MouseTrigger
   panic: { accelerator: string; display: string }
+  last: {
+    show: { accelerator: string; display: string }
+    copy: { accelerator: string; display: string }
+  }
   language: Language
   appearance: { accent: AccentChoice; theme: ThemeChoice }
   display: {
@@ -92,10 +97,11 @@ export interface Settings {
     consensus: boolean
     verifyModel: string
     fallbackModel: string
+    fallbackProfile: { preset: string; baseUrl: string; model: string }
     streaming: boolean
   }
   answer: { language: AnswerLanguage; level: AnswerLevel; showUsage: boolean }
-  privacy: { crop: boolean }
+  privacy: { crop: boolean; localOnly: boolean }
   stealth: {
     contentProtection: boolean
     skipTaskbar: boolean
@@ -126,6 +132,7 @@ interface Actions {
   setFree: (patch: Partial<Settings['free']>) => void
   setMouse: (patch: Partial<MouseTrigger>) => void
   setPanicShortcut: (accelerator: string, display: string) => void
+  setLastShortcut: (slot: 'show' | 'copy', accelerator: string, display: string) => void
   setLanguage: (language: Language) => void
   setAppearance: (patch: Partial<Settings['appearance']>) => void
   setDisplayMode: (mode: DisplayMode, on: boolean) => boolean
@@ -166,6 +173,10 @@ export const defaults: Settings = {
     holdCooldownMs: 800,
   },
   panic: { accelerator: 'Control+Alt+Shift+X', display: 'Ctrl + Alt + Shift + X' },
+  last: {
+    show: { accelerator: '', display: '' },
+    copy: { accelerator: '', display: '' },
+  },
   language: 'ko',
   appearance: { accent: 'system', theme: 'dark' },
   display: {
@@ -191,10 +202,11 @@ export const defaults: Settings = {
     consensus: false,
     verifyModel: '',
     fallbackModel: '',
+    fallbackProfile: { preset: '', baseUrl: '', model: '' },
     streaming: true,
   },
   answer: { language: 'auto', level: 'normal', showUsage: true },
-  privacy: { crop: false },
+  privacy: { crop: false, localOnly: false },
   stealth: { contentProtection: true, skipTaskbar: true, hideOnBlur: true, guard: false, meetingSafe: true, meetingPolicy: 'both', admin: false },
   storage: {
     history: true,
@@ -235,6 +247,24 @@ export function mergeSettings(persisted: unknown): Settings {
     bool(legacyExperimental.enabled, false) && bool(legacyExperimental.cursorAnswer, false)
   const providerRaw = (p.provider ?? {}) as Partial<Settings['provider']>
   const preset = oneOf(providerRaw.preset, Object.keys(PRESETS), 'opencode')
+  const fallbackRaw = (providerRaw.fallbackProfile ?? {}) as {
+    preset?: unknown
+    baseUrl?: unknown
+    model?: unknown
+  }
+  const fallbackPresetRaw = str(fallbackRaw.preset, '')
+  const fallbackPreset =
+    fallbackPresetRaw === '' || fallbackPresetRaw in PRESETS ? fallbackPresetRaw : ''
+  const fallbackProfile = {
+    preset: fallbackPreset,
+    baseUrl:
+      fallbackPreset === 'custom'
+        ? str(fallbackRaw.baseUrl, '')
+        : fallbackPreset
+          ? PRESETS[fallbackPreset].baseUrl
+          : '',
+    model: fallbackPreset ? str(fallbackRaw.model, '') : '',
+  }
   const provider = {
     preset,
     baseUrl: preset === 'custom' ? str(providerRaw.baseUrl, '') : PRESETS[preset].baseUrl,
@@ -245,7 +275,19 @@ export function mergeSettings(persisted: unknown): Settings {
     consensus: bool(providerRaw.consensus, false),
     verifyModel: str(providerRaw.verifyModel, ''),
     fallbackModel: str(providerRaw.fallbackModel, ''),
+    fallbackProfile,
     streaming: bool(providerRaw.streaming, true),
+  }
+  const lastBinding = (
+    raw: { accelerator?: unknown; display?: unknown } | undefined,
+    fallback: { accelerator: string; display: string },
+  ) => ({
+    accelerator: str(raw?.accelerator, fallback.accelerator),
+    display: str(raw?.display, fallback.display),
+  })
+  const last = {
+    show: lastBinding(p.last?.show, defaults.last.show),
+    copy: lastBinding(p.last?.copy, defaults.last.copy),
   }
   const shortcutAccel = str(p.shortcut?.accelerator, defaults.shortcut.accelerator)
   const shortcut = {
@@ -278,6 +320,7 @@ export function mergeSettings(persisted: unknown): Settings {
       accelerator: str(p.panic?.accelerator, defaults.panic.accelerator),
       display: str(p.panic?.display, defaults.panic.display),
     },
+    last,
     language: oneOf(p.language, UI_LANGUAGES, 'ko'),
     appearance: {
       accent: oneOf(
@@ -322,7 +365,10 @@ export function mergeSettings(persisted: unknown): Settings {
       level: oneOf(p.answer?.level, ['concise', 'normal', 'detailed'] as const, 'normal'),
       showUsage: bool(p.answer?.showUsage, true),
     },
-    privacy: { crop: bool(p.privacy?.crop, defaults.privacy.crop) },
+    privacy: {
+      crop: bool(p.privacy?.crop, defaults.privacy.crop),
+      localOnly: bool(p.privacy?.localOnly, defaults.privacy.localOnly),
+    },
     stealth: {
       contentProtection: bool(p.stealth?.contentProtection, defaults.stealth.contentProtection),
       skipTaskbar: bool(p.stealth?.skipTaskbar, defaults.stealth.skipTaskbar),
@@ -387,6 +433,18 @@ export function mergeSettings(persisted: unknown): Settings {
       }
     }
   }
+  if (
+    merged.last.show.accelerator &&
+    lastShortcutConflicts(merged.last.show.accelerator, merged.shortcut, merged.panic, merged.last.copy)
+  ) {
+    merged.last = { ...merged.last, show: { ...defaults.last.show } }
+  }
+  if (
+    merged.last.copy.accelerator &&
+    lastShortcutConflicts(merged.last.copy.accelerator, merged.shortcut, merged.panic, merged.last.show)
+  ) {
+    merged.last = { ...merged.last, copy: { ...defaults.last.copy } }
+  }
   return merged
 }
 
@@ -418,6 +476,8 @@ export const useSettings = create<Settings & Actions>()(
       setFree: (patch) => set((s) => ({ free: { ...s.free, ...patch } })),
       setMouse: (patch) => set((s) => ({ mouse: { ...s.mouse, ...patch } })),
       setPanicShortcut: (accelerator, display) => set({ panic: { accelerator, display } }),
+      setLastShortcut: (slot, accelerator, display) =>
+        set((s) => ({ last: { ...s.last, [slot]: { accelerator, display } } })),
       setLanguage: (language) => set({ language }),
       setAppearance: (patch) => set((s) => ({ appearance: { ...s.appearance, ...patch } })),
       setDisplayMode: (mode, on) => {
@@ -471,7 +531,7 @@ export const useSettings = create<Settings & Actions>()(
     }),
     {
       name: 'cue-settings',
-      version: 31,
+      version: 32,
       migrate: (persisted) => mergeSettings(persisted),
       merge: mergePersisted,
     },

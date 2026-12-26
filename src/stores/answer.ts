@@ -696,6 +696,10 @@ export const useAnswer = create<AnswerState>()((set, get) => {
             provider.consensus,
             provider.verifyModel,
             provider.fallbackModel,
+            provider.fallbackProfile.preset,
+            provider.fallbackProfile.baseUrl,
+            provider.fallbackProfile.model,
+            privacy.localOnly,
             textMode || displaySettings.overlay || displaySettings.flash,
             provider.streaming &&
               textMode &&
