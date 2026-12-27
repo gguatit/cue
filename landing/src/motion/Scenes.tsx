@@ -326,15 +326,19 @@ function createApertureField(dark: boolean): SceneDraw {
 
 function createGlobalLineField(): SceneDraw {
   const rand = mulberry32(27188)
-  const particles = Array.from({ length: 310 }, () => ({
-    x: rand(),
-    y: rand(),
-    speed: 0.11 + rand() * 0.3,
-    size: 0.5 + rand() * 0.9,
-    phase: rand() * TAU,
-    vx: 0,
-    vy: 1,
-  }))
+  const particles = Array.from({ length: 220 }, () => {
+    const depth = rand()
+    return {
+      x: rand(),
+      y: rand(),
+      depth,
+      speed: 0.075 + depth * 0.2,
+      size: 0.34 + depth * 0.48,
+      phase: rand() * TAU,
+      vx: 0,
+      vy: 1,
+    }
+  })
 
   return (ctx, w, h, t, dt, input) => {
     ctx.clearRect(0, 0, w, h)
@@ -343,21 +347,21 @@ function createGlobalLineField(): SceneDraw {
     const pnx = ptr.active ? ptr.x / w : 0.5 + Math.sin(t * 0.33) * 0.22
     const pny = ptr.active ? ptr.y / h : 0.48 + Math.cos(t * 0.27) * 0.16
     const impulse = input.impulse
-    const boost = 1 + impulse * 0.9
+    const boost = 1 + impulse * 0.55
 
     for (const dot of particles) {
       const angle =
-        Math.sin(dot.y * 5.2 + t * 0.32) * 1.7 +
-        Math.cos(dot.x * 4.1 - t * 0.25) * 1.35 +
-        Math.sin((dot.x + dot.y) * 6.3 + t * 0.46) * 0.55
+        Math.sin(dot.y * 5.2 + t * 0.3) * 1.65 +
+        Math.cos(dot.x * 4.1 - t * 0.23) * 1.3 +
+        Math.sin((dot.x + dot.y) * 6.3 + t * 0.42) * 0.52
       let vx = Math.cos(angle)
       let vy = Math.sin(angle)
       const dx = dot.x - pnx
       const dy = dot.y - pny
-      const dist = Math.sqrt(dx * dx + dy * dy) + 0.024
-      const pull = 1 / (dist * 4.6 + 1)
-      vx += (-dy / dist) * 1.05 * pull - (dx / dist) * 0.16 * pull
-      vy += (dx / dist) * 1.05 * pull - (dy / dist) * 0.16 * pull
+      const dist = Math.sqrt(dx * dx + dy * dy) + 0.035
+      const pull = 1 / (dist * 5.6 + 1)
+      vx += (-dy / dist) * 0.86 * pull - (dx / dist) * 0.12 * pull
+      vy += (dx / dist) * 0.86 * pull - (dy / dist) * 0.12 * pull
       const mag = Math.hypot(vx, vy) || 1
       dot.vx = vx / mag
       dot.vy = vy / mag
@@ -376,13 +380,15 @@ function createGlobalLineField(): SceneDraw {
       const px = dot.x * w
       const py = dot.y * h
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
-      const near = Math.max(0, 1 - d * 2.4)
-      const len = Math.max(5, (0.009 + dot.speed * 0.032) * minDim)
+      const near = Math.max(0, 1 - d * 3.2)
+      const twinkle = 0.76 + 0.24 * Math.sin(t * 0.38 + dot.phase)
+      const len = Math.max(4.5, (0.0065 + dot.speed * 0.034) * minDim)
       const tailX = px - dot.vx * len
       const tailY = py - dot.vy * len
-      const alpha = 0.06 + near * 0.32 + impulse * 0.12
-      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.85, alpha).toFixed(3)})`
-      ctx.lineWidth = dot.size * (0.55 + near * 0.8)
+      const base = 0.032 + dot.depth * 0.038
+      const alpha = (base + near * near * 0.17 + impulse * 0.06) * twinkle
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.55, alpha).toFixed(3)})`
+      ctx.lineWidth = dot.size * (0.6 + near * 0.45)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
       ctx.lineTo(px, py)

@@ -1060,12 +1060,12 @@
   height: 100vh;
   pointer-events: none;
   mix-blend-mode: difference;
-  opacity: 0.95;
+  opacity: 0.84;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .landing-root .lp-global-lines {
-    opacity: 0.45;
+    opacity: 0.32;
   }
 }
 
