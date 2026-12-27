@@ -1026,8 +1026,14 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // Front half of the disk crosses in front of the lower shadow.
+    // Front half of the disk wraps around the shadow without covering its center.
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, w, h)
+    ctx.arc(cx, cy, horizon * 1.03, 0, TAU)
+    ctx.clip('evenodd')
     drawDiskHalf(true)
+    ctx.restore()
 
     // Doppler-brightened approaching side, elongated along the disk plane.
     ctx.save()
