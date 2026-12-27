@@ -826,7 +826,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     const anchorY = wide ? 0.5 : 0.47
     const cx = w * anchorX + (ptr.active ? (ptr.x - w * anchorX) * 0.035 : 0)
     const cy = h * anchorY + (ptr.active ? (ptr.y - h * anchorY) * 0.025 : 0)
-    const R = Math.min(w, h)
+    const R = Math.min(h * 0.92, w * (wide ? 0.38 : 0.82))
     const impulse = input.impulse
     const boost = 1 + impulse * 0.55
     const angularSpeed = 0.26 + impulse * 0.06
@@ -929,25 +929,26 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.fill()
     ctx.restore()
 
-    // Lensed underside arc (smaller, dimmer), sharing the disk tilt.
+    // Lensed halo: one continuous tilted ring instead of two cut half-arcs.
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(tilt)
     for (const [scale, width, alpha] of [
-      [0.9, R * 0.06, 0.035],
-      [0.94, R * 0.04, 0.06],
-      [0.97, R * 0.025, 0.11],
-      [0.995, R * 0.016, 0.22],
-      [1.008, R * 0.009, 0.42],
-      [1.018, R * 0.005, 0.68],
+      [0.88, R * 0.12, 0.045],
+      [0.93, R * 0.08, 0.075],
+      [0.965, R * 0.052, 0.12],
+      [0.985, R * 0.032, 0.19],
+      [0.998, R * 0.018, 0.31],
+      [1.006, R * 0.01, 0.52],
+      [1.012, R * 0.005, 0.78],
     ] as const) {
-      const lx = R * 0.235 * scale
-      const ly = R * 0.15 * scale
+      const lx = R * 0.34 * scale
+      const ly = R * 0.225 * scale
       ctx.strokeStyle = dopplerGradient(ctx, 0, lx, alpha * boost)
       ctx.lineWidth = width
       ctx.beginPath()
-      ctx.ellipse(0, R * 0.01, lx, ly, 0, Math.PI * 0.04, Math.PI * 0.96)
+      ctx.ellipse(0, 0, lx, ly, 0, 0, TAU)
       ctx.stroke()
     }
     ctx.restore()
@@ -965,28 +966,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // Lensed upper arc: the far side of the disk bent over the shadow, same tilt.
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate(tilt)
-    for (const [scale, width, alpha] of [
-      [0.88, R * 0.12, 0.04],
-      [0.93, R * 0.08, 0.07],
-      [0.965, R * 0.052, 0.12],
-      [0.985, R * 0.032, 0.2],
-      [0.998, R * 0.018, 0.34],
-      [1.006, R * 0.01, 0.58],
-      [1.012, R * 0.005, 0.88],
-    ] as const) {
-      const lx = R * 0.34 * scale
-      const ly = R * 0.24 * scale
-      ctx.strokeStyle = dopplerGradient(ctx, 0, lx, alpha * boost)
-      ctx.lineWidth = width
-      ctx.beginPath()
-      ctx.ellipse(0, -R * 0.012, lx, ly, 0, Math.PI * 1.015, Math.PI * 1.985)
-      ctx.stroke()
-    }
-    ctx.restore()
+    // The lensed halo is already continuous around the shadow.
 
     // Foreground disk ribbons crossing in front of the lower half.
     ctx.save()
