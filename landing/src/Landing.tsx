@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Code2,
   Copy,
   Download,
@@ -176,26 +177,136 @@ function HeroMotion() {
 
 function LanguageSelect({ dark = false }: { dark?: boolean }) {
   const { lang, setLang, c } = useSite()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const menuId = useId()
+  const activeIndex = Math.max(
+    0,
+    LANGUAGES.findIndex((item) => item.code === lang),
+  )
+  const current = LANGUAGES[activeIndex]
+
+  const focusOption = (index: number) => {
+    const count = LANGUAGES.length
+    optionRefs.current[((index % count) + count) % count]?.focus()
+  }
+
+  const choose = (code: Lang) => {
+    setLang(code)
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('keydown', onKey)
+    const raf = requestAnimationFrame(() => focusOption(activeIndex))
+    return () => {
+      cancelAnimationFrame(raf)
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open, activeIndex])
+
   return (
-    <label className="inline-flex items-center">
-      <span className="sr-only">{c.language.label}</span>
-      <select
-        value={lang}
-        onChange={(event) => setLang(event.target.value as Lang)}
-        aria-label={c.language.label}
-        className={`lp-focus h-10 rounded-full border bg-transparent px-3 text-[12px] outline-none transition-colors ${
+    <div
+      ref={rootRef}
+      className={`lp-lang ${dark ? 'lp-lang-dark' : ''}`}
+      data-open={open}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`lp-lang-trigger lp-focus inline-flex h-10 items-center gap-1.5 rounded-full border bg-transparent px-3 text-[12px] outline-none ${
           dark
             ? 'border-white/15 text-white/65 hover:border-white/35'
             : 'border-black/15 text-black/60 hover:border-black/30'
         }`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={c.language.label}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            if (!open) setOpen(true)
+            else focusOption(activeIndex + (event.key === 'ArrowDown' ? 1 : -1))
+          }
+        }}
       >
-        {LANGUAGES.map((item) => (
-          <option key={item.code} value={item.code}>
-            {item.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        <Languages className="h-3.5 w-3.5 opacity-55" strokeWidth={1.6} />
+        <span className="lp-lang-current">{current.label}</span>
+        <ChevronDown className="lp-lang-chevron h-3.5 w-3.5 opacity-50" strokeWidth={1.8} />
+      </button>
+      <div
+        id={menuId}
+        role="menu"
+        aria-label={c.language.label}
+        aria-hidden={!open}
+        className="lp-lang-menu"
+        data-open={open}
+        data-dark={dark}
+      >
+        {LANGUAGES.map((item, index) => {
+          const selected = item.code === lang
+          return (
+            <button
+              key={item.code}
+              ref={(element) => {
+                optionRefs.current[index] = element
+              }}
+              type="button"
+              role="menuitemradio"
+              aria-checked={selected}
+              tabIndex={-1}
+              className="lp-lang-opt"
+              style={{ '--i': index } as CSSProperties}
+              onClick={() => choose(item.code)}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  focusOption(index + 1)
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  focusOption(index - 1)
+                } else if (event.key === 'Home') {
+                  event.preventDefault()
+                  focusOption(0)
+                } else if (event.key === 'End') {
+                  event.preventDefault()
+                  focusOption(LANGUAGES.length - 1)
+                } else if (event.key === 'Tab') {
+                  setOpen(false)
+                }
+              }}
+            >
+              <span className="lp-mono lp-lang-code">
+                {item.code === 'zh-CN' ? 'ZH' : item.code.toUpperCase()}
+              </span>
+              <span className="lp-lang-label">{item.label}</span>
+              <Check
+                className="lp-lang-check h-3.5 w-3.5"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
