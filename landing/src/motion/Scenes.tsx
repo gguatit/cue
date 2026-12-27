@@ -381,7 +381,7 @@ function createGlobalLineField(): SceneDraw {
       const len = Math.max(7, (0.009 + dot.speed * 0.052) * minDim)
       const tailX = px - dot.vx * len
       const tailY = py - dot.vy * len
-      const alpha = (0.1 + near * 0.36 + impulse * 0.12) * twinkle
+      const alpha = (0.12 + near * 0.27 + impulse * 0.1) * twinkle
       ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.9, alpha).toFixed(3)})`
       ctx.lineWidth = dot.size * (0.55 + near * 0.8)
       ctx.beginPath()
@@ -963,7 +963,7 @@ function createSignalField(): SceneDraw {
 
 export function GlobalLineField({ className = '' }: { className?: string }) {
   const draw = useMemo(() => createGlobalLineField(), [])
-  const ref = useSceneCanvas(draw, { reducedTime: 3.2 })
+  const ref = useSceneCanvas(draw, { reducedTime: 3.2, continuous: true })
   return <canvas ref={ref} aria-hidden="true" className={className} />
 }
 

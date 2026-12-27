@@ -111,10 +111,20 @@ export function useAmbientMotion() {
 
 export function useSceneCanvas(
   draw: SceneDraw,
-  options: { reducedTime?: number; keyReactive?: boolean; clickReactive?: boolean } = {},
+  options: {
+    reducedTime?: number
+    keyReactive?: boolean
+    clickReactive?: boolean
+    continuous?: boolean
+  } = {},
 ) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const { reducedTime = 5, keyReactive = true, clickReactive = true } = options
+  const {
+    reducedTime = 5,
+    keyReactive = true,
+    clickReactive = true,
+    continuous = false,
+  } = options
 
   useEffect(() => {
     const canvas = ref.current
@@ -129,9 +139,9 @@ export function useSceneCanvas(
     let raf = 0
     let w = 0
     let h = 0
-    let visible = false
+    let visible = continuous
     let last = performance.now()
-    let start = performance.now()
+    const start = performance.now()
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
@@ -153,38 +163,45 @@ export function useSceneCanvas(
 
     const frame = (now: number) => {
       raf = 0
-      if (reduced || !visible || document.hidden) return
-      const dt = Math.min(0.045, Math.max(0, (now - last) / 1000))
-      last = now
-      const ease = 1 - Math.exp(-dt * 6.4)
-      pointer.x += (target.x - pointer.x) * ease
-      pointer.y += (target.y - pointer.y) * ease
-      pointer.active = target.active
-      const decay = Math.exp(-dt * 2.4)
-      motion.impulse *= decay
-      motion.click *= Math.exp(-dt * 4.2)
-      if (motion.impulse < 0.004) motion.impulse = 0
-      if (motion.click < 0.004) motion.click = 0
-      draw(ctx, w, h, (now - start) / 1000, dt, motion)
-      raf = requestAnimationFrame(frame)
+      if (reduced) return
+      if (!document.hidden && (continuous || visible)) {
+        const dt = Math.min(0.045, Math.max(0, (now - last) / 1000))
+        last = now
+        const ease = 1 - Math.exp(-dt * 6.4)
+        pointer.x += (target.x - pointer.x) * ease
+        pointer.y += (target.y - pointer.y) * ease
+        pointer.active = target.active
+        const decay = Math.exp(-dt * 2.4)
+        motion.impulse *= decay
+        motion.click *= Math.exp(-dt * 4.2)
+        if (motion.impulse < 0.004) motion.impulse = 0
+        if (motion.click < 0.004) motion.click = 0
+        draw(ctx, w, h, (now - start) / 1000, dt, motion)
+      } else {
+        last = now
+      }
+      if (continuous || (visible && !document.hidden)) {
+        raf = requestAnimationFrame(frame)
+      }
     }
 
     const ro = new ResizeObserver(resize)
     ro.observe(canvas)
     resize()
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        visible = Boolean(entries[0]?.isIntersecting)
-        if (visible && !reduced && !raf && !document.hidden) {
-          last = performance.now()
-          start = performance.now()
-          raf = requestAnimationFrame(frame)
-        }
-      },
-      { threshold: 0.01 },
-    )
-    io.observe(canvas)
+    const io = continuous
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            visible = Boolean(entries[0]?.isIntersecting)
+            if (visible && !reduced && !raf && !document.hidden) {
+              last = performance.now()
+              raf = requestAnimationFrame(frame)
+            }
+          },
+          { threshold: 0.01 },
+        )
+    io?.observe(canvas)
 
     const updatePointer = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect()
@@ -201,7 +218,16 @@ export function useSceneCanvas(
         target.active = false
       }
     }
-    const onPointerMove = (event: PointerEvent) => updatePointer(event)
+    const wake = () => {
+      if (reduced || document.hidden || !(continuous || visible)) return
+      if (raf) return
+      last = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      updatePointer(event)
+      if (continuous) wake()
+    }
     const onPointerDown = (event: PointerEvent) => {
       if (!clickReactive || isTypingTarget(event.target)) return
       updatePointer(event)
@@ -220,30 +246,27 @@ export function useSceneCanvas(
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Escape'].includes(event.key)) return
       motion.impulse = 1
-      pointer.active = false
     }
     const onVisibility = () => {
-      if (!document.hidden && visible && !reduced && !raf) {
-        last = performance.now()
-        start = performance.now()
-        raf = requestAnimationFrame(frame)
-      }
+      wake()
     }
 
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
     window.addEventListener('keydown', onKeyDown)
     document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', onVisibility)
     if (!reduced) raf = requestAnimationFrame(frame)
 
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
-      io.disconnect()
+      io?.disconnect()
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', onVisibility)
     }
   }, [draw, reducedTime, keyReactive, clickReactive])
 
