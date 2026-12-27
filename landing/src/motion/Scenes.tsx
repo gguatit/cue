@@ -781,24 +781,31 @@ function createHeroBackdropField(): SceneDraw {
 function createLocalCoreField(dark: boolean): SceneDraw {
   const tint = dark ? '255,255,255' : '11,11,11'
   const rand = mulberry32(9831)
-  const stars = Array.from({ length: 110 }, () => ({
+  const stars = Array.from({ length: 150 }, () => ({
     x: rand(),
     y: rand(),
-    r: 0.3 + rand() * 1.05,
-    a: 0.1 + rand() * 0.42,
+    r: 0.35 + rand() * 1.05,
+    a: 0.1 + rand() * 0.4,
     tw: rand() * TAU,
   }))
-  const disk = Array.from({ length: 420 }, () => ({
-    angle: rand() * TAU,
-    rf: 0.32 + Math.pow(rand(), 1.35) * 0.68,
-    speed: 0.55 + rand() * 0.9,
-    size: 0.4 + rand() * 1.2,
-    phase: rand() * TAU,
-  }))
-  const ribbons = Array.from({ length: 11 }, (_, i) => ({
-    rf: 0.32 + (i / 10) * 0.68,
-    width: 0.5 + rand() * 1.15,
-    alpha: 0.14 + rand() * 0.26,
+  const disk = Array.from({ length: 640 }, () => {
+    const rf = 0.28 + Math.pow(rand(), 1.25) * 0.72
+    return {
+      angle: rand() * TAU,
+      rf,
+      speed: 0.45 + rand() * 1.05,
+      size: 0.35 + rand() * 1.0,
+      lift: (rand() - 0.5) * 2,
+      phase: rand() * TAU,
+    }
+  })
+  const flows = Array.from({ length: 90 }, () => ({
+    rf: 0.3 + Math.pow(rand(), 0.9) * 0.66,
+    start: rand() * TAU,
+    span: 0.16 + rand() * 0.55,
+    width: 0.4 + rand() * 0.9,
+    alpha: 0.025 + rand() * 0.055,
+    speed: 0.4 + rand() * 0.9,
     phase: rand() * TAU,
   }))
   const dopplerGradient = (
@@ -829,75 +836,131 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     const R = Math.min(h * 0.92, w * (wide ? 0.38 : 0.82))
     const impulse = input.impulse
     const boost = 1 + impulse * 0.55
-    const angularSpeed = 0.26 + impulse * 0.06
+    const angularSpeed = 0.24 + impulse * 0.05
     spin += dt * angularSpeed
 
-    // Sparse background stars.
-    ctx.fillStyle = `rgb(${tint})`
+    // Gravitationally lensed background starfield.
     for (const star of stars) {
-      const a = star.a * (0.55 + 0.25 * Math.sin(t * 0.45 + star.tw) + impulse * 0.4)
-      ctx.globalAlpha = Math.max(0, a)
-      ctx.beginPath()
-      ctx.arc(star.x * w, star.y * h, star.r, 0, TAU)
-      ctx.fill()
+      const ox = star.x * w - cx
+      const oy = star.y * h - cy
+      const distance = Math.hypot(ox, oy) / R
+      const bend = distance < 1.3 ? Math.pow(1.3 - distance, 2) * 0.3 : 0
+      const scale = 1 + bend
+      const sx = cx + ox * scale
+      const sy = cy + oy * scale
+      const alpha = star.a * (0.55 + 0.25 * Math.sin(t * 0.45 + star.tw) + impulse * 0.4)
+      const a = Math.max(0, alpha)
+      if (bend > 0.08) {
+        const radius = Math.hypot(ox, oy) * scale
+        const base = Math.atan2(oy, ox)
+        const half = (R * 0.06 * bend) / Math.max(1, radius)
+        ctx.strokeStyle = `rgba(${tint},${(a * 0.75).toFixed(3)})`
+        ctx.lineWidth = star.r * 0.6
+        ctx.beginPath()
+        ctx.arc(cx, cy, radius, base - half, base + half)
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = `rgba(${tint},${a.toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(sx, sy, star.r, 0, TAU)
+        ctx.fill()
+      }
     }
-    ctx.globalAlpha = 1
 
     // Soft ambient light from the accretion disk.
-    const halo = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R * 0.52)
-    halo.addColorStop(0, `rgba(${tint},${(dark ? 0.12 : 0.08) * boost})`)
-    halo.addColorStop(0.34, `rgba(${tint},${(dark ? 0.045 : 0.03) * boost})`)
-    halo.addColorStop(1, `rgba(${tint},0)`)
-    ctx.fillStyle = halo
+    const ambient = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R * 0.6)
+    ambient.addColorStop(0, `rgba(${tint},${(dark ? 0.13 : 0.08) * boost})`)
+    ambient.addColorStop(0.36, `rgba(${tint},${(dark ? 0.05 : 0.03) * boost})`)
+    ambient.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = ambient
     ctx.beginPath()
-    ctx.arc(cx, cy, R * 0.52, 0, TAU)
+    ctx.arc(cx, cy, R * 0.6, 0, TAU)
     ctx.fill()
 
-    const horizon = R * 0.118
-    const tilt = -0.15 + Math.sin(t * 0.04) * 0.012 + (ptr.active ? (ptr.x - w * 0.58) / w * 0.025 : 0)
-    const mainRx = R * 0.49
-    const mainRy = mainRx * 0.21
+    const horizon = R * 0.112
+    const tilt = -0.15 + Math.sin(t * 0.04) * 0.012 + (ptr.active ? (ptr.x - w * anchorX) / w * 0.025 : 0)
+    const diskRx = R * 0.5
+    const diskRy = diskRx * 0.19
+    const aspect = diskRy / diskRx
     const cosT = Math.cos(tilt)
     const sinT = Math.sin(tilt)
-    const pointOnDisk = (rf: number, angle: number) => {
-      const ex = Math.cos(angle) * mainRx * rf
-      const ey = Math.sin(angle) * mainRy * rf
+    const pointOnDisk = (rf: number, angle: number, lift = 0) => {
+      const ex = Math.cos(angle) * diskRx * rf
+      const ey = Math.sin(angle) * diskRy * rf + lift * R * 0.012 * (0.35 + (1 - rf) * 0.65)
       return [cx + ex * cosT - ey * sinT, cy + ex * sinT + ey * cosT] as const
     }
 
-    // Faint far-side half of the disk before the horizon occludes it.
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate(tilt)
-    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
-    for (const rib of ribbons) {
-      const pulse = 0.75 + 0.25 * Math.sin(t * 0.35 + rib.phase)
-      ctx.strokeStyle = dopplerGradient(ctx, 0, mainRx * rib.rf, rib.alpha * 0.35 * pulse * boost)
-      ctx.lineWidth = rib.width
+    const drawDiskHalf = (front: boolean) => {
+      // Smooth volumetric glow in the disk plane, clipped to one side.
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.rotate(tilt)
       ctx.beginPath()
-      ctx.ellipse(0, 0, mainRx * rib.rf, mainRy * rib.rf, 0, Math.PI * 1.02, Math.PI * 1.98)
-      ctx.stroke()
-    }
-    ctx.restore()
+      ctx.rect(-diskRx * 1.28, front ? 0 : -diskRy * 3.2, diskRx * 2.56, diskRy * 3.2)
+      ctx.clip()
+      ctx.scale(1, aspect)
+      const base = ctx.createRadialGradient(0, 0, diskRx * 0.2, 0, 0, diskRx)
+      base.addColorStop(0, `rgba(${tint},0)`)
+      base.addColorStop(0.3, `rgba(${tint},0)`)
+      base.addColorStop(0.42, `rgba(${tint},${((dark ? 0.085 : 0.055) * boost).toFixed(3)})`)
+      base.addColorStop(0.62, `rgba(${tint},${((dark ? 0.075 : 0.05) * boost).toFixed(3)})`)
+      base.addColorStop(0.84, `rgba(${tint},${((dark ? 0.032 : 0.02) * boost).toFixed(3)})`)
+      base.addColorStop(1, `rgba(${tint},0)`)
+      ctx.fillStyle = base
+      ctx.beginPath()
+      ctx.arc(0, 0, diskRx, 0, TAU)
+      ctx.fill()
+      const lobe = ctx.createRadialGradient(-diskRx * 0.42, 0, 0, -diskRx * 0.42, 0, diskRx * 0.62)
+      lobe.addColorStop(0, `rgba(${tint},${((dark ? 0.17 : 0.1) * boost).toFixed(3)})`)
+      lobe.addColorStop(0.5, `rgba(${tint},${((dark ? 0.05 : 0.03) * boost).toFixed(3)})`)
+      lobe.addColorStop(1, `rgba(${tint},0)`)
+      ctx.fillStyle = lobe
+      ctx.beginPath()
+      ctx.arc(-diskRx * 0.42, 0, diskRx * 0.62, 0, TAU)
+      ctx.fill()
+      ctx.restore()
 
-    // Far-side particles.
-    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
-    for (const mote of disk) {
-      const angle = mote.angle + spin * mote.speed
-      if (Math.sin(angle) >= 0) continue
-      const [x, y] = pointOnDisk(mote.rf, angle)
-      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed)
-      const beam = 0.2 + 0.75 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
-      ctx.strokeStyle = `rgba(${tint},${(beam * 0.2 * (1 - mote.rf * 0.45) * boost).toFixed(3)})`
-      ctx.lineWidth = mote.size * 0.8
-      ctx.beginPath()
-      ctx.moveTo(px, py)
-      ctx.lineTo(x, y)
-      ctx.stroke()
+      ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+
+      // Fine flowing arcs instead of stacked full-ring layers.
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.rotate(tilt)
+      for (const flow of flows) {
+        const start = flow.start + spin * flow.speed
+        if ((Math.sin(start + flow.span * 0.5) >= 0) !== front) continue
+        const pulse = 0.65 + 0.35 * Math.sin(t * 0.7 + flow.phase)
+        ctx.strokeStyle = dopplerGradient(ctx, 0, diskRx * flow.rf, flow.alpha * pulse * boost)
+        ctx.lineWidth = flow.width
+        ctx.beginPath()
+        ctx.ellipse(0, 0, diskRx * flow.rf, diskRy * flow.rf, 0, start, start + flow.span)
+        ctx.stroke()
+      }
+      ctx.restore()
+
+      // Accretion particles with short trails and volumetric thickness.
+      for (const mote of disk) {
+        const angle = mote.angle + spin * mote.speed
+        if ((Math.sin(angle) >= 0) !== front) continue
+        const [x, y] = pointOnDisk(mote.rf, angle, mote.lift)
+        const [px, py] = pointOnDisk(mote.rf, angle - 0.05 * mote.speed, mote.lift)
+        const beam = 0.2 + 0.8 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.65)
+        const inner = 1 - mote.rf * 0.4
+        const alpha = Math.min(0.95, beam * inner * (0.45 + mote.size * 0.24) * boost)
+        ctx.strokeStyle = `rgba(${tint},${alpha.toFixed(3)})`
+        ctx.lineWidth = mote.size * 0.8
+        ctx.beginPath()
+        ctx.moveTo(px, py)
+        ctx.lineTo(x, y)
+        ctx.stroke()
+      }
     }
+
+    // Back half of the disk sits behind the shadow.
+    drawDiskHalf(false)
+
+    // Event horizon: a true black shadow with no hard outline.
     ctx.globalCompositeOperation = 'source-over'
-
-    // Event horizon: a true black shadow, no outlined ring.
     const shadow = ctx.createRadialGradient(cx, cy, horizon * 0.72, cx, cy, horizon * 1.04)
     shadow.addColorStop(0, '#000000')
     shadow.addColorStop(0.86, '#000000')
@@ -911,39 +974,17 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.arc(cx, cy, horizon * 0.97, 0, TAU)
     ctx.fill()
 
-    // Smooth elliptical haze keeps the disk from reading as separate vector lines.
-    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate(tilt)
-    ctx.scale(1, mainRy / mainRx)
-    const haze = ctx.createRadialGradient(0, 0, mainRx * 0.1, 0, 0, mainRx * 1.06)
-    haze.addColorStop(0, `rgba(${tint},0)`)
-    haze.addColorStop(0.26, `rgba(${tint},0)`)
-    haze.addColorStop(0.38, `rgba(${tint},${(0.14 * boost).toFixed(3)})`)
-    haze.addColorStop(0.64, `rgba(${tint},${(0.06 * boost).toFixed(3)})`)
-    haze.addColorStop(1, `rgba(${tint},0)`)
-    ctx.fillStyle = haze
-    ctx.beginPath()
-    ctx.arc(0, 0, mainRx * 1.06, 0, TAU)
-    ctx.fill()
-    ctx.restore()
-
-    // Lensed halo: one continuous tilted ring instead of two cut half-arcs.
-    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    // Continuous gravitationally lensed halo around the shadow.
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(tilt)
     for (const [scale, width, alpha] of [
-      [0.88, R * 0.12, 0.045],
-      [0.93, R * 0.08, 0.075],
-      [0.965, R * 0.052, 0.12],
-      [0.985, R * 0.032, 0.19],
-      [0.998, R * 0.018, 0.31],
-      [1.006, R * 0.01, 0.52],
-      [1.012, R * 0.005, 0.78],
+      [0.94, R * 0.12, 0.022],
+      [0.975, R * 0.075, 0.05],
+      [1.0, R * 0.028, 0.19],
+      [1.006, R * 0.0065, 0.64],
     ] as const) {
-      const lx = R * 0.34 * scale
+      const lx = R * 0.355 * scale
       const ly = R * 0.225 * scale
       ctx.strokeStyle = dopplerGradient(ctx, 0, lx, alpha * boost)
       ctx.lineWidth = width
@@ -954,6 +995,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.restore()
 
     // Photon ring: razor-thin bright edge with a soft glow.
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     for (const [width, alpha] of [
       [R * 0.035, 0.12],
       [R * 0.014, 0.3],
@@ -966,66 +1008,44 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // The lensed halo is already continuous around the shadow.
-
-    // Foreground disk ribbons crossing in front of the lower half.
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate(tilt)
-    for (const rib of ribbons) {
-      const pulse = 0.82 + 0.18 * Math.sin(t * 0.42 + rib.phase)
-      ctx.strokeStyle = dopplerGradient(ctx, 0, mainRx * rib.rf, rib.alpha * 1.35 * pulse * boost)
-      ctx.lineWidth = rib.width
-      ctx.beginPath()
-      ctx.ellipse(0, 0, mainRx * rib.rf, mainRy * rib.rf, 0, Math.PI * 0.015, Math.PI * 0.985)
-      ctx.stroke()
-    }
-    ctx.restore()
-
-    // Foreground particles with short arc trails.
-    for (const mote of disk) {
-      const angle = mote.angle + spin * mote.speed
-      if (Math.sin(angle) < 0) continue
-      const [x, y] = pointOnDisk(mote.rf, angle)
-      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed)
-      const beam = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
-      const inner = 1 - mote.rf * 0.38
-      const alpha = Math.min(0.95, beam * inner * (0.5 + mote.size * 0.22) * boost)
-      ctx.strokeStyle = `rgba(${tint},${alpha.toFixed(3)})`
-      ctx.lineWidth = mote.size * 0.85
-      ctx.beginPath()
-      ctx.moveTo(px, py)
-      ctx.lineTo(x, y)
-      ctx.stroke()
-    }
+    // Front half of the disk crosses in front of the lower shadow.
+    drawDiskHalf(true)
 
     // Hot inner edge on the approaching (left) side, exactly on the disk plane.
-    const [hotX, hotY] = pointOnDisk(0.34, Math.PI)
-    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.18)
-    hotspot.addColorStop(0, `rgba(${tint},${(dark ? 0.42 : 0.28) * boost})`)
-    hotspot.addColorStop(0.42, `rgba(${tint},${(dark ? 0.13 : 0.075) * boost})`)
+    const [hotX, hotY] = pointOnDisk(0.32, Math.PI)
+    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.19)
+    hotspot.addColorStop(0, `rgba(${tint},${((dark ? 0.46 : 0.3) * boost).toFixed(3)})`)
+    hotspot.addColorStop(0.4, `rgba(${tint},${((dark ? 0.14 : 0.08) * boost).toFixed(3)})`)
     hotspot.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = hotspot
     ctx.beginPath()
-    ctx.arc(hotX, hotY, R * 0.18, 0, TAU)
+    ctx.arc(hotX, hotY, R * 0.19, 0, TAU)
+    ctx.fill()
+    const [coreX, coreY] = pointOnDisk(0.3, Math.PI)
+    const hotCore = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, R * 0.08)
+    hotCore.addColorStop(0, `rgba(${tint},${((dark ? 0.58 : 0.36) * boost).toFixed(3)})`)
+    hotCore.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = hotCore
+    ctx.beginPath()
+    ctx.arc(coreX, coreY, R * 0.08, 0, TAU)
     ctx.fill()
 
     // Gravitational wave ripple on keyboard / click impulse.
     if (impulse > 0.01) {
-      const radius = horizon * (1.4 + (1 - impulse) * 7.5)
+      const radius = horizon * (1.4 + (1 - impulse) * 8.5)
       ctx.strokeStyle = `rgba(${tint},${(impulse * 0.24).toFixed(3)})`
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.ellipse(cx, cy, radius, radius * 0.62, tilt, 0, TAU)
       ctx.stroke()
-      const innerRing = horizon * (1.1 + (1 - impulse) * 4.2)
+      const innerRing = horizon * (1.1 + (1 - impulse) * 4.6)
       ctx.strokeStyle = `rgba(${tint},${(impulse * 0.16).toFixed(3)})`
       ctx.beginPath()
       ctx.ellipse(cx, cy, innerRing, innerRing * 0.62, tilt, 0, TAU)
       ctx.stroke()
     }
 
-    // Low-resolution bloom softens the hard vector strokes into real light.
+    // Low-resolution bloom softens the vector strokes into real light.
     if (dark) {
       if (!bloom) bloom = document.createElement('canvas')
       const bw = Math.max(1, Math.round(w * 0.34))
