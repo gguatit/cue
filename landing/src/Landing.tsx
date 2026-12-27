@@ -20,6 +20,13 @@ import { LANGUAGES, useSite, type Lang } from './i18n.tsx'
 import type { LegalBlock, LegalKind } from './locales/types'
 import { useRelease } from './release.ts'
 import { useSmoothScroll } from './scrollMotion.ts'
+import { useAmbientMotion } from './motion/engine.ts'
+import {
+  ApertureFieldCanvas,
+  CaptureFieldCanvas,
+  LocalCoreFieldCanvas,
+  SignalFieldCanvas,
+} from './motion/Scenes.tsx'
 import './landing.css'
 
 const GITHUB = 'https://github.com/gguatit/cue'
@@ -115,8 +122,7 @@ function HeroMotion() {
   const { c } = useSite()
   return (
     <div className="hero-stage rounded-[26px] border border-white/10">
-      <div className="lp-grid absolute inset-0 opacity-70" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),transparent_62%)]" />
+      <CaptureFieldCanvas className="hero-field-canvas" />
       <span className="hero-corner-label hero-corner-tl">{c.hero.cornerTl}</span>
       <span className="hero-corner-label hero-corner-br">{c.hero.cornerBr}</span>
 
@@ -447,6 +453,7 @@ const PROVIDERS = ['OpenCode Go', 'OpenCode Zen', 'OpenAI', 'Google', 'Anthropic
 export default function Landing() {
   const { c } = useSite()
   const release = useRelease()
+  useAmbientMotion()
   useSmoothScroll()
   usePageMeta(c.meta.title, c.meta.description.replace('v{version}', `v${release.version}`))
   const [copied, setCopied] = useState(false)
@@ -472,8 +479,9 @@ export default function Landing() {
 
       <main>
         <section className="relative overflow-hidden">
-          <div className="lp-grid-light lp-mask-fade pointer-events-none absolute inset-0 opacity-90" />
-          <div className="relative mx-auto grid max-w-[1240px] gap-12 px-5 pb-16 pt-14 md:px-8 md:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pb-24">
+          <CaptureFieldCanvas className="lp-hero-backdrop" />
+          <div className="lp-grid-light lp-mask-fade pointer-events-none absolute inset-0 opacity-60" />
+          <div className="relative z-10 mx-auto grid max-w-[1240px] gap-12 px-5 pb-16 pt-14 md:px-8 md:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pb-24">
             <Reveal>
               <p className="lp-mono text-[10px] font-medium tracking-[0.18em] text-black/50">
                 {`WINDOWS 10/11 x64 · v${release.version} · MIT LICENSE`}
@@ -524,10 +532,11 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="border-y border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
-          <div className="mx-auto grid max-w-[1240px] grid-cols-2 gap-px bg-white/10 md:grid-cols-4">
+        <section className="relative overflow-hidden border-y border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
+          <SignalFieldCanvas className="lp-stats-signal" />
+          <div className="relative z-10 mx-auto grid max-w-[1240px] grid-cols-2 gap-px bg-white/10 md:grid-cols-4">
             {c.stats.map(({ value, label }) => (
-              <div key={label} className="bg-[#0b0b0b] px-5 py-6 md:px-8 md:py-7">
+              <div key={label} className="bg-[#0b0b0b]/75 px-5 py-6 backdrop-blur-[2px] md:px-8 md:py-7">
                 <p className="lp-mono text-2xl font-medium tracking-[-0.04em] md:text-3xl">{value}</p>
                 <p className="mt-1 text-xs text-white/45">{label}</p>
               </div>
@@ -535,7 +544,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="how" className="scroll-mt-20 border-b border-black/10 bg-[#fbfbfa]">
+        <section id="how" className="lp-spot-light scroll-mt-20 border-b border-black/10 bg-[#fbfbfa]">
           <div className="mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <Reveal>
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -570,7 +579,8 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="features" className="relative scroll-mt-20 border-b border-black/10 bg-[#f4f4f1]">
+        <section id="features" className="lp-spot-light relative scroll-mt-20 border-b border-black/10 bg-[#f4f4f1]">
+          <ApertureFieldCanvas dark={false} className="lp-features-aperture" />
           <div className="lp-grid-light lp-mask-fade pointer-events-none absolute inset-0 opacity-70" />
           <div className="relative mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <Reveal>
@@ -752,9 +762,11 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="honest" className="relative scroll-mt-20 overflow-hidden bg-[#0b0b0b] text-[#f4f4f1]">
-          <div className="lp-grid pointer-events-none absolute inset-0 opacity-60" />
-          <div className="relative mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
+        <section id="honest" className="lp-spot-dark relative scroll-mt-20 overflow-hidden bg-[#0b0b0b] text-[#f4f4f1]">
+          <ApertureFieldCanvas className="lp-honest-aperture" />
+          <div className="lp-section-shade lp-section-shade-dark" />
+          <div className="lp-grid pointer-events-none absolute inset-0 opacity-30" />
+          <div className="relative z-10 mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <Reveal>
               <p className="lp-mono text-[10px] tracking-[0.18em] text-white/45">03 / HONEST NOTES</p>
               <h2 className="mt-3 max-w-[760px] text-3xl font-semibold tracking-[-0.05em] md:text-5xl">
@@ -810,7 +822,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="privacy" className="scroll-mt-20 border-b border-black/10 bg-[#fbfbfa]">
+        <section id="privacy" className="lp-spot-light scroll-mt-20 border-b border-black/10 bg-[#fbfbfa]">
           <div className="mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-16">
               <Reveal>
@@ -839,51 +851,54 @@ export default function Landing() {
               </Reveal>
 
               <Reveal delay={100}>
-                <div className="overflow-hidden rounded-[24px] border border-black/10 bg-[#f4f4f1] p-6 md:p-8">
-                  <div className="flex items-center justify-between">
-                    <span className="lp-mono text-[10px] tracking-[0.16em] text-black/40">DATA FLOW</span>
-                    <span className="lp-mono text-[9px] tracking-[0.12em] text-black/30">NO CUE CLOUD</span>
-                  </div>
-                  <div className="mt-6 space-y-2">
-                    {c.privacy.flow.map(([no, title, tag], index) => (
-                      <div key={no}>
-                        <div
-                          className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-4 ${
-                            index === 1
-                              ? 'border-black bg-[#0b0b0b] text-[#f4f4f1]'
-                              : 'border-black/10 bg-[#fbfbfa]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className={`lp-mono text-[10px] ${index === 1 ? 'text-white/45' : 'text-black/35'}`}>
-                              {no}
+                <div className="relative overflow-hidden rounded-[24px] border border-white/10 bg-[#0b0b0b] p-6 text-[#f4f4f1] md:p-8">
+                  <LocalCoreFieldCanvas dark className="lp-privacy-core" />
+                  <div className="relative z-10">
+                    <div className="flex items-center justify-between">
+                      <span className="lp-mono text-[10px] tracking-[0.16em] text-white/45">DATA FLOW</span>
+                      <span className="lp-mono text-[9px] tracking-[0.12em] text-white/35">NO CUE CLOUD</span>
+                    </div>
+                    <div className="mt-6 space-y-2">
+                      {c.privacy.flow.map(([no, title, tag], index) => (
+                        <div key={no}>
+                          <div
+                            className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-4 ${
+                              index === 1
+                                ? 'border-[#f4f4f1] bg-[#f4f4f1] text-[#0b0b0b]'
+                                : 'border-white/12 bg-white/[0.045] text-[#f4f4f1]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <span className={`lp-mono text-[10px] ${index === 1 ? 'text-black/45' : 'text-white/45'}`}>
+                                {no}
+                              </span>
+                              <span className="text-sm font-medium">{title}</span>
+                            </div>
+                            <span className={`lp-mono hidden text-right text-[9px] tracking-[0.08em] sm:block ${index === 1 ? 'text-black/55' : 'text-white/55'}`}>
+                              {tag}
                             </span>
-                            <span className="text-sm font-medium">{title}</span>
                           </div>
-                          <span className={`lp-mono hidden text-right text-[9px] tracking-[0.08em] sm:block ${index === 1 ? 'text-white/55' : 'text-black/40'}`}>
-                            {tag}
-                          </span>
+                          {index < 3 && <div className="mx-auto h-4 w-px bg-white/18" />}
                         </div>
-                        {index < 3 && <div className="mx-auto h-4 w-px bg-black/15" />}
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    <div className="mt-6 grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-2">
+                      {c.privacy.table.map(([label, value]) => (
+                        <div key={label} className="bg-[#0b0b0b]/80 px-4 py-3">
+                          <p className="lp-mono text-[9px] tracking-[0.14em] text-white/40">{label}</p>
+                          <p className="mt-1 text-xs text-white/68">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-4 text-[11px] leading-5 text-white/42">{c.privacy.airNote}</p>
                   </div>
-                  <div className="mt-6 grid gap-px overflow-hidden rounded-xl border border-black/10 bg-black/10 sm:grid-cols-2">
-                    {c.privacy.table.map(([label, value]) => (
-                      <div key={label} className="bg-[#fbfbfa] px-4 py-3">
-                        <p className="lp-mono text-[9px] tracking-[0.14em] text-black/35">{label}</p>
-                        <p className="mt-1 text-xs text-black/62">{value}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="mt-4 text-[11px] leading-5 text-black/40">{c.privacy.airNote}</p>
                 </div>
               </Reveal>
             </div>
           </div>
         </section>
 
-        <section id="compat" className="scroll-mt-20 border-b border-black/10 bg-[#f4f4f1]">
+        <section id="compat" className="lp-spot-light scroll-mt-20 border-b border-black/10 bg-[#f4f4f1]">
           <div className="mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <Reveal>
               <p className="lp-mono text-[10px] tracking-[0.18em] text-black/45">05 / SPECS &amp; PROVIDERS</p>
@@ -920,9 +935,11 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="download" className="relative scroll-mt-20 overflow-hidden bg-[#0b0b0b] text-[#f4f4f1]">
-          <div className="lp-grid pointer-events-none absolute inset-0 opacity-55" />
-          <div className="relative mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
+        <section id="download" className="lp-spot-dark relative scroll-mt-20 overflow-hidden bg-[#0b0b0b] text-[#f4f4f1]">
+          <SignalFieldCanvas className="lp-download-signal" />
+          <div className="lp-section-shade lp-section-shade-dark" />
+          <div className="lp-grid pointer-events-none absolute inset-0 opacity-25" />
+          <div className="relative z-10 mx-auto max-w-[1240px] px-5 py-16 md:px-8 md:py-24">
             <div className="grid gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16">
               <Reveal>
                 <p className="lp-mono text-[10px] tracking-[0.18em] text-white/45">06 / DOWNLOAD</p>
@@ -1017,7 +1034,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="faq" className="scroll-mt-20 bg-[#f4f4f1]">
+        <section id="faq" className="lp-spot-light scroll-mt-20 bg-[#f4f4f1]">
           <div className="mx-auto max-w-[920px] px-5 py-16 md:px-8 md:py-24">
             <Reveal>
               <p className="lp-mono text-[10px] tracking-[0.18em] text-black/45">07 / FAQ</p>
@@ -1049,8 +1066,9 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
-        <div className="mx-auto max-w-[1240px] px-5 py-12 md:px-8 md:py-16">
+      <footer className="lp-spot-dark relative overflow-hidden border-t border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
+        <LocalCoreFieldCanvas dark className="lp-footer-core" />
+        <div className="relative z-10 mx-auto max-w-[1240px] px-5 py-12 md:px-8 md:py-16">
           <div className="grid gap-10 md:grid-cols-[1.2fr_0.8fr_0.8fr_0.8fr]">
             <div>
               <a href="/" className="inline-flex items-center gap-3">
@@ -1190,6 +1208,7 @@ function LegalBlockView({ block }: { block: LegalBlock }) {
 
 function LegalShell({ kind, children }: { kind: LegalKind; children: ReactNode }) {
   const { c } = useSite()
+  useAmbientMotion()
   const title = c.legal.titles[kind]
   usePageMeta(`${title} — Cue`, c.meta.legalDescription.replace('{title}', title))
   return (
