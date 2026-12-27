@@ -361,120 +361,242 @@ function createApertureField(dark: boolean): SceneDraw {
 /* ------------------------------------------------------------------ */
 
 function createLocalCoreField(dark: boolean): SceneDraw {
-  const stroke = dark ? '255,255,255' : '11,11,11'
+  const tint = dark ? '255,255,255' : '11,11,11'
   const rand = mulberry32(9831)
-  const stars = Array.from({ length: 70 }, () => ({
+  const stars = Array.from({ length: 110 }, () => ({
     x: rand(),
     y: rand(),
-    r: 0.35 + rand() * 0.9,
-    a: 0.12 + rand() * 0.34,
+    r: 0.3 + rand() * 1.05,
+    a: 0.1 + rand() * 0.42,
+    tw: rand() * TAU,
   }))
-  const disk = Array.from({ length: 360 }, () => ({
+  const disk = Array.from({ length: 420 }, () => ({
     angle: rand() * TAU,
-    radius: 0.21 + rand() * 0.24,
-    speed: 0.4 + rand() * 0.65,
-    size: 0.45 + rand() * 1.1,
+    rf: 0.32 + Math.pow(rand(), 1.35) * 0.68,
+    speed: 0.55 + rand() * 0.9,
+    size: 0.4 + rand() * 1.2,
     phase: rand() * TAU,
   }))
+  const ribbons = Array.from({ length: 11 }, (_, i) => ({
+    rf: 0.32 + (i / 10) * 0.68,
+    width: 0.5 + rand() * 1.15,
+    alpha: 0.14 + rand() * 0.26,
+    phase: rand() * TAU,
+  }))
+  const dopplerGradient = (
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    rx: number,
+    alpha: number,
+  ) => {
+    const g = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0)
+    g.addColorStop(0, `rgba(${tint},${alpha})`)
+    g.addColorStop(0.28, `rgba(${tint},${alpha * 0.88})`)
+    g.addColorStop(0.62, `rgba(${tint},${alpha * 0.42})`)
+    g.addColorStop(0.86, `rgba(${tint},${alpha * 0.2})`)
+    g.addColorStop(1, `rgba(${tint},${alpha * 0.1})`)
+    return g
+  }
 
   return (ctx, w, h, t, dt, input) => {
     void dt
     ctx.clearRect(0, 0, w, h)
     const ptr = input.pointer
-    const cx = w * 0.58 + (ptr.active ? (ptr.x - w * 0.58) * 0.04 : 0)
-    const cy = h * 0.46 + (ptr.active ? (ptr.y - h * 0.46) * 0.03 : 0)
+    const cx = w * 0.58 + (ptr.active ? (ptr.x - w * 0.58) * 0.035 : 0)
+    const cy = h * 0.47 + (ptr.active ? (ptr.y - h * 0.47) * 0.025 : 0)
     const R = Math.min(w, h)
     const impulse = input.impulse
+    const boost = 1 + impulse * 0.55
 
+    // Sparse background stars.
+    ctx.fillStyle = `rgb(${tint})`
     for (const star of stars) {
-      ctx.fillStyle = `rgba(${stroke},${(star.a * (0.55 + impulse * 0.5)).toFixed(3)})`
+      const a = star.a * (0.55 + 0.25 * Math.sin(t * 0.45 + star.tw) + impulse * 0.4)
+      ctx.globalAlpha = Math.max(0, a)
       ctx.beginPath()
       ctx.arc(star.x * w, star.y * h, star.r, 0, TAU)
       ctx.fill()
     }
+    ctx.globalAlpha = 1
 
-    const warp = (x: number, y: number) => {
-      const dx = x - cx
-      const dy = y - cy
-      const r = Math.hypot(dx, dy) + 1
-      const pull = (R * 0.14) / Math.max(r, R * 0.06)
-      const scale = 1 + pull * 0.52 * (1 + impulse * 0.6)
-      return [cx + dx * scale, cy + dy * scale] as const
-    }
-
-    ctx.strokeStyle = `rgba(${stroke},0.07)`
-    ctx.lineWidth = 1
-    const step = Math.max(26, R * 0.095)
-    const span = Math.ceil(Math.max(w, h) / step) + 4
-    for (let offset = -span; offset <= span; offset++) {
-      for (const vertical of [true, false]) {
-        ctx.beginPath()
-        let started = false
-        for (let s = -span; s <= span; s++) {
-          const x = vertical ? cx + offset * step : cx + s * (step * 0.72)
-          const y = vertical ? cy + s * (step * 0.72) : cy + offset * step
-          const [wx, wy] = warp(x, y)
-          if (!started) {
-            ctx.moveTo(wx, wy)
-            started = true
-          } else ctx.lineTo(wx, wy)
-        }
-        ctx.stroke()
-      }
-    }
-
-    const glow = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R * 0.36)
-    glow.addColorStop(0, `rgba(${stroke},${(0.14 + impulse * 0.1).toFixed(3)})`)
-    glow.addColorStop(0.4, `rgba(${stroke},0.045)`)
-    glow.addColorStop(1, `rgba(${stroke},0)`)
-    ctx.fillStyle = glow
+    // Soft ambient light from the accretion disk.
+    const halo = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R * 0.52)
+    halo.addColorStop(0, `rgba(${tint},${(dark ? 0.12 : 0.08) * boost})`)
+    halo.addColorStop(0.34, `rgba(${tint},${(dark ? 0.045 : 0.03) * boost})`)
+    halo.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = halo
     ctx.beginPath()
-    ctx.arc(cx, cy, R * 0.36, 0, TAU)
+    ctx.arc(cx, cy, R * 0.52, 0, TAU)
     ctx.fill()
 
-    const boost = 1 + impulse * 0.8
-    for (const mote of disk) {
-      const angle = mote.angle + t * mote.speed * 0.2 * boost
-      const radius = R * mote.radius * (0.96 + 0.04 * Math.sin(t * 0.4 + mote.phase))
-      const x = cx + Math.cos(angle) * radius
-      const y = cy + Math.sin(angle) * radius * 0.34
-      const beaming = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.cos(angle - 0.4), 1.8)
-      const alpha = (dark ? 0.1 : 0.08) + beaming * (dark ? 0.52 : 0.28)
-      ctx.fillStyle = `rgba(${stroke},${alpha.toFixed(3)})`
-      ctx.beginPath()
-      ctx.arc(x, y, mote.size, 0, TAU)
-      ctx.fill()
+    const horizon = R * 0.118
+    const tilt = -0.15 + Math.sin(t * 0.04) * 0.012 + (ptr.active ? (ptr.x - w * 0.58) / w * 0.025 : 0)
+    const mainRx = R * 0.49
+    const mainRy = mainRx * 0.21
+    const cosT = Math.cos(tilt)
+    const sinT = Math.sin(tilt)
+    const pointOnDisk = (rf: number, angle: number) => {
+      const ex = Math.cos(angle) * mainRx * rf
+      const ey = Math.sin(angle) * mainRy * rf
+      return [cx + ex * cosT - ey * sinT, cy + ex * sinT + ey * cosT] as const
     }
 
-    ctx.strokeStyle = `rgba(${stroke},${(dark ? 0.2 : 0.14) + impulse * 0.15})`
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.ellipse(cx, cy, R * 0.25, R * 0.092, 0, 0, TAU)
-    ctx.stroke()
-    ctx.strokeStyle = `rgba(${stroke},${(dark ? 0.56 : 0.42) + impulse * 0.2})`
-    ctx.lineWidth = 1.3
-    ctx.beginPath()
-    ctx.ellipse(cx, cy, R * 0.212, R * 0.08, 0, 0, TAU)
-    ctx.stroke()
-
-    ctx.fillStyle = dark ? '#0b0b0b' : '#f4f4f1'
-    ctx.beginPath()
-    ctx.arc(cx, cy, R * 0.105, 0, TAU)
-    ctx.fill()
-    ctx.strokeStyle = `rgba(${stroke},0.78)`
-    ctx.lineWidth = 1.4
-    ctx.beginPath()
-    ctx.arc(cx, cy, R * 0.113, 0, TAU)
-    ctx.stroke()
-
-    if (impulse > 0.01) {
-      const radius = R * (0.16 + (1 - impulse) * 0.6)
-      ctx.strokeStyle = `rgba(${stroke},${(impulse * 0.28).toFixed(3)})`
-      ctx.lineWidth = 1
+    // Faint far-side half of the disk before the horizon occludes it.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    for (const rib of ribbons) {
+      const pulse = 0.75 + 0.25 * Math.sin(t * 0.35 + rib.phase)
+      ctx.strokeStyle = dopplerGradient(ctx, 0, mainRx * rib.rf, rib.alpha * 0.35 * pulse * boost)
+      ctx.lineWidth = rib.width
       ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, TAU)
+      ctx.ellipse(0, 0, mainRx * rib.rf, mainRy * rib.rf, 0, Math.PI * 1.02, Math.PI * 1.98)
       ctx.stroke()
     }
+    ctx.restore()
+
+    // Far-side particles.
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    for (const mote of disk) {
+      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      if (Math.sin(angle) >= 0) continue
+      const [x, y] = pointOnDisk(mote.rf, angle)
+      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
+      const beam = 0.2 + 0.75 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
+      ctx.strokeStyle = `rgba(${tint},${(beam * 0.2 * (1 - mote.rf * 0.45) * boost).toFixed(3)})`
+      ctx.lineWidth = mote.size * 0.8
+      ctx.beginPath()
+      ctx.moveTo(px, py)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+    ctx.globalCompositeOperation = 'source-over'
+
+    // Event horizon: a true black shadow, no outlined ring.
+    const shadow = ctx.createRadialGradient(cx, cy, horizon * 0.72, cx, cy, horizon * 1.04)
+    shadow.addColorStop(0, '#000000')
+    shadow.addColorStop(0.86, '#000000')
+    shadow.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = shadow
+    ctx.beginPath()
+    ctx.arc(cx, cy, horizon * 1.04, 0, TAU)
+    ctx.fill()
+    ctx.fillStyle = '#000000'
+    ctx.beginPath()
+    ctx.arc(cx, cy, horizon * 0.97, 0, TAU)
+    ctx.fill()
+
+    // Lensed underside arc (smaller, dimmer).
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    for (const [scale, width, alpha] of [
+      [0.9, R * 0.06, 0.035],
+      [0.94, R * 0.04, 0.06],
+      [0.97, R * 0.025, 0.11],
+      [0.995, R * 0.016, 0.22],
+      [1.008, R * 0.009, 0.42],
+      [1.018, R * 0.005, 0.68],
+    ] as const) {
+      const lx = R * 0.235 * scale
+      const ly = R * 0.145 * scale
+      ctx.strokeStyle = dopplerGradient(ctx, cx, lx, alpha * boost)
+      ctx.lineWidth = width
+      ctx.beginPath()
+      ctx.ellipse(cx, cy + R * 0.012, lx, ly, 0, Math.PI * 0.04, Math.PI * 0.96)
+      ctx.stroke()
+    }
+
+    // Photon ring: razor-thin bright edge with a soft glow.
+    for (const [width, alpha] of [
+      [R * 0.035, 0.12],
+      [R * 0.014, 0.3],
+      [R * 0.0045, 0.95],
+    ] as const) {
+      ctx.strokeStyle = dopplerGradient(ctx, cx, horizon * 1.06, alpha * boost)
+      ctx.lineWidth = width
+      ctx.beginPath()
+      ctx.arc(cx, cy, horizon * 1.06, 0, TAU)
+      ctx.stroke()
+    }
+
+    // Lensed upper arc: the far side of the disk bent over the shadow.
+    for (const [scale, width, alpha] of [
+      [0.88, R * 0.12, 0.04],
+      [0.93, R * 0.08, 0.07],
+      [0.965, R * 0.052, 0.12],
+      [0.985, R * 0.032, 0.2],
+      [0.998, R * 0.018, 0.34],
+      [1.006, R * 0.01, 0.58],
+      [1.012, R * 0.005, 0.88],
+    ] as const) {
+      const lx = R * 0.34 * scale
+      const ly = R * 0.24 * scale
+      ctx.strokeStyle = dopplerGradient(ctx, cx, lx, alpha * boost)
+      ctx.lineWidth = width
+      ctx.beginPath()
+      ctx.ellipse(cx, cy - R * 0.012, lx, ly, 0, Math.PI * 1.015, Math.PI * 1.985)
+      ctx.stroke()
+    }
+
+    // Foreground disk ribbons crossing in front of the lower half.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
+    for (const rib of ribbons) {
+      const pulse = 0.82 + 0.18 * Math.sin(t * 0.42 + rib.phase)
+      ctx.strokeStyle = dopplerGradient(ctx, 0, mainRx * rib.rf, rib.alpha * 1.35 * pulse * boost)
+      ctx.lineWidth = rib.width
+      ctx.beginPath()
+      ctx.ellipse(0, 0, mainRx * rib.rf, mainRy * rib.rf, 0, Math.PI * 0.015, Math.PI * 0.985)
+      ctx.stroke()
+    }
+    ctx.restore()
+
+    // Foreground particles with short arc trails.
+    for (const mote of disk) {
+      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      if (Math.sin(angle) < 0) continue
+      const [x, y] = pointOnDisk(mote.rf, angle)
+      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
+      const beam = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
+      const inner = 1 - mote.rf * 0.38
+      const alpha = Math.min(0.95, beam * inner * (0.5 + mote.size * 0.22) * boost)
+      ctx.strokeStyle = `rgba(${tint},${alpha.toFixed(3)})`
+      ctx.lineWidth = mote.size * 0.85
+      ctx.beginPath()
+      ctx.moveTo(px, py)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+
+    // Hot inner edge on the approaching (left) side.
+    const hotX = cx - mainRx * 0.34
+    const hotY = cy + Math.sin(tilt) * mainRx * 0.34
+    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.2)
+    hotspot.addColorStop(0, `rgba(${tint},${(dark ? 0.42 : 0.28) * boost})`)
+    hotspot.addColorStop(0.4, `rgba(${tint},${(dark ? 0.14 : 0.08) * boost})`)
+    hotspot.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = hotspot
+    ctx.beginPath()
+    ctx.arc(hotX, hotY, R * 0.2, 0, TAU)
+    ctx.fill()
+
+    // Gravitational wave ripple on keyboard / click impulse.
+    if (impulse > 0.01) {
+      const radius = horizon * (1.4 + (1 - impulse) * 7.5)
+      ctx.strokeStyle = `rgba(${tint},${(impulse * 0.24).toFixed(3)})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, radius, radius * 0.62, tilt, 0, TAU)
+      ctx.stroke()
+      const innerRing = horizon * (1.1 + (1 - impulse) * 4.2)
+      ctx.strokeStyle = `rgba(${tint},${(impulse * 0.16).toFixed(3)})`
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, innerRing, innerRing * 0.62, tilt, 0, TAU)
+      ctx.stroke()
+    }
+
+    ctx.globalCompositeOperation = 'source-over'
   }
 }
 
