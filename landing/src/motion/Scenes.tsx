@@ -407,22 +407,14 @@ function createGlobalLineField(): SceneDraw {
     for (const dot of particles) {
       const resp = dot.ambient ? 0 : dot.response
 
-      // Locally oscillating zero-mean current: the field shimmers in place
-      // instead of streaming away in one direction.
-      const baseX =
-        Math.sin(dot.hy * 11.5 + t * 0.34 + dot.phase * 0.35) * 0.78 +
-        Math.cos(dot.hx * 8.0 - t * 0.27) * 0.32
-      const baseY =
-        Math.cos(dot.hx * 10.0 - t * 0.31 + dot.phase * 0.3) * 0.74 +
-        Math.sin(dot.hy * 8.5 + t * 0.24) * 0.3
-      let tvx = baseX * dot.speed
-      let tvy = baseY * dot.speed
-
-      // Each stroke is tethered to its home cell, so the field always stays
-      // evenly distributed and can never drain toward an edge.
-      const anchor = dot.ambient ? 1.6 : 1.9
-      tvx += (dot.hx - dot.x) * anchor
-      tvy += (dot.hy - dot.y) * anchor
+      // Continuous left-to-right current with a gentle zero-mean wave.
+      const flowWave = 0.9 + 0.24 * Math.sin(dot.hy * 10 + t * 0.42 + dot.phase * 0.4)
+      let tvx = dot.speed * flowWave
+      let tvy =
+        dot.speed *
+          (0.48 * Math.sin(dot.x * 4.6 + t * 0.38 + dot.phase) +
+            0.3 * Math.cos(dot.hy * 7.5 - t * 0.3)) +
+        (dot.hy - dot.y) * (dot.ambient ? 2.1 : 2.5)
 
       if (resp > 0) {
         const dx = dot.x - pnx
@@ -434,25 +426,25 @@ function createGlobalLineField(): SceneDraw {
         const ldy = dot.y - lagY
         const lagDist = Math.sqrt(ldx * ldx + ldy * ldy) + 0.02
         const followField = Math.exp(-lagDist * lagDist * 8) * resp
-        tvx += (-ldy / lagDist) * 0.72 * followField
-        tvy += (ldx / lagDist) * 0.72 * followField
+        tvx += (-ldy / lagDist) * 0.58 * followField
+        tvy += (ldx / lagDist) * 0.58 * followField
 
         if (press > 0.01) {
           const hold = press * Math.exp(-dist * dist * 16) * resp
-          tvx += (-dy / dist) * 1.25 * hold - (dx / dist) * 0.18 * hold
-          tvy += (dx / dist) * 1.25 * hold - (dy / dist) * 0.18 * hold
+          tvx += (-dy / dist) * 0.95 * hold - (dx / dist) * 0.18 * hold
+          tvy += (dx / dist) * 0.95 * hold - (dy / dist) * 0.18 * hold
         }
 
         if (doubleClick > 0.01) {
           const implode = doubleClick * Math.exp(-dist * dist * 22) * resp
-          tvx += (-dy / dist) * 0.85 * implode - (dx / dist) * 1.05 * implode
-          tvy += (dx / dist) * 0.85 * implode - (dy / dist) * 1.05 * implode
+          tvx += (-dy / dist) * 0.7 * implode - (dx / dist) * 0.95 * implode
+          tvy += (dx / dist) * 0.7 * implode - (dy / dist) * 0.95 * implode
         }
 
         if (click > 0.01) {
           const ripple = click * Math.exp(-dist * dist * 28) * resp
-          tvx += (dx / dist) * 0.85 * ripple
-          tvy += (dy / dist) * 0.85 * ripple
+          tvx += (dx / dist) * 0.78 * ripple
+          tvy += (dy / dist) * 0.78 * ripple
         }
       }
 
@@ -467,19 +459,14 @@ function createGlobalLineField(): SceneDraw {
         const localBoost = dot.ambient ? 1 + impulse * 0.18 : 1 + impulse * 0.35
         dot.x += dot.vx * dt * localBoost
         dot.y += dot.vy * dt * localBoost
-        if (dot.x < 0.012) {
-          dot.x = 0.012
-          dot.vx = Math.abs(dot.vx) * 0.35
-        } else if (dot.x > 0.988) {
-          dot.x = 0.988
-          dot.vx = -Math.abs(dot.vx) * 0.35
-        }
+        if (dot.x > 1.05) dot.x -= 1.1
+        else if (dot.x < -0.05) dot.x += 1.1
         if (dot.y < 0.012) {
           dot.y = 0.012
-          dot.vy = Math.abs(dot.vy) * 0.35
+          dot.vy = Math.abs(dot.vy) * 0.25
         } else if (dot.y > 0.988) {
           dot.y = 0.988
-          dot.vy = -Math.abs(dot.vy) * 0.35
+          dot.vy = -Math.abs(dot.vy) * 0.25
         }
       }
     }
