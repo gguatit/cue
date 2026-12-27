@@ -204,8 +204,9 @@ function createCaptureField(): SceneDraw {
 
 function createApertureField(dark: boolean): SceneDraw {
   const stroke = dark ? '255,255,255' : '11,11,11'
+  let spin = 0
   return (ctx, w, h, t, dt, input) => {
-    void dt
+    if (dt > 0) spin += dt * (0.05 + input.impulse * 0.5)
     ctx.clearRect(0, 0, w, h)
     const wide = w > 900
     const baseX = wide ? w * 0.72 : w * 0.5
@@ -256,7 +257,7 @@ function createApertureField(dark: boolean): SceneDraw {
     ctx.setLineDash([])
 
     const blades = 16
-    const rot = t * 0.05 + impulse * 0.55
+    const rot = spin
     for (let i = 0; i < blades; i++) {
       const a0 = (i / blades) * TAU + rot
       const a1 = a0 + TAU / blades
@@ -416,9 +417,10 @@ function createHeroBackdropField(): SceneDraw {
     size: 0.22 + rand() * 0.16,
     speed: 0.035 + rand() * 0.04,
   }))
+  let ringSpin = 0
+  let dustSpin = 0
 
   return (ctx, w, h, t, dt, input) => {
-    void dt
     ctx.clearRect(0, 0, w, h)
     const wide = w >= 980
     const cx = w * (wide ? 0.73 : 0.5)
@@ -428,6 +430,10 @@ function createHeroBackdropField(): SceneDraw {
     const focusY = cy + Math.cos(t * 0.17) * h * 0.12
     const impulse = input.impulse
     const click = input.click
+    if (dt > 0) {
+      ringSpin += dt * (0.035 + impulse * 0.16)
+      dustSpin += dt * 0.35 * (1 + impulse * 1.1)
+    }
 
     // Slow ink plumes behind the stage: the page feels like it is bleeding into a capture field.
     for (const plume of plumes) {
@@ -457,7 +463,7 @@ function createHeroBackdropField(): SceneDraw {
     // Giant observatory ring + tick marks rotating around the stage.
     ctx.save()
     ctx.translate(cx, cy)
-    ctx.rotate(t * 0.035 + impulse * 0.18)
+    ctx.rotate(ringSpin)
     ctx.strokeStyle = `rgba(11,11,11,${(0.22 + impulse * 0.22).toFixed(3)})`
     ctx.lineWidth = 1
     ctx.setLineDash([2, 11])
@@ -531,7 +537,7 @@ function createHeroBackdropField(): SceneDraw {
     ctx.lineCap = 'round'
     const boost = 1 + impulse * 1.1
     for (const mote of dust) {
-      const angle = mote.angle + t * mote.speed * 0.35 * boost
+      const angle = mote.angle + dustSpin * mote.speed
       const radius = R * mote.radius * (1 + 0.025 * Math.sin(t * 0.4 + mote.phase))
       const x = cx + Math.cos(angle) * radius
       const y = cy + Math.sin(angle) * radius * 0.86
@@ -613,9 +619,9 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     return g
   }
   let bloom: HTMLCanvasElement | null = null
+  let diskSpin = 0
 
   return (ctx, w, h, t, dt, input) => {
-    void dt
     ctx.clearRect(0, 0, w, h)
     const ptr = input.pointer
     const cx = w * 0.58 + (ptr.active ? (ptr.x - w * 0.58) * 0.035 : 0)
@@ -623,6 +629,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     const R = Math.min(w, h)
     const impulse = input.impulse
     const boost = 1 + impulse * 0.55
+    if (dt > 0) diskSpin += dt * 0.26 * boost
 
     // Sparse background stars.
     ctx.fillStyle = `rgb(${tint})`
@@ -648,7 +655,8 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     const horizon = R * 0.118
     const tilt = -0.15 + Math.sin(t * 0.04) * 0.012 + (ptr.active ? (ptr.x - w * 0.58) / w * 0.025 : 0)
     const mainRx = R * 0.49
-    const mainRy = mainRx * 0.21
+    const diskAspect = 0.21
+    const mainRy = mainRx * diskAspect
     const cosT = Math.cos(tilt)
     const sinT = Math.sin(tilt)
     const pointOnDisk = (rf: number, angle: number) => {
@@ -675,7 +683,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     // Far-side particles.
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     for (const mote of disk) {
-      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      const angle = mote.angle + diskSpin * mote.speed
       if (Math.sin(angle) >= 0) continue
       const [x, y] = pointOnDisk(mote.rf, angle)
       const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
@@ -708,7 +716,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(tilt)
-    ctx.scale(1, 0.24)
+    ctx.scale(1, diskAspect)
     const haze = ctx.createRadialGradient(0, 0, mainRx * 0.1, 0, 0, mainRx * 1.06)
     haze.addColorStop(0, `rgba(${tint},0)`)
     haze.addColorStop(0.26, `rgba(${tint},0)`)
@@ -788,7 +796,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
 
     // Foreground particles with short arc trails.
     for (const mote of disk) {
-      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      const angle = mote.angle + diskSpin * mote.speed
       if (Math.sin(angle) < 0) continue
       const [x, y] = pointOnDisk(mote.rf, angle)
       const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
@@ -803,16 +811,15 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // Hot inner edge on the approaching (left) side.
-    const hotX = cx - mainRx * 0.34
-    const hotY = cy + Math.sin(tilt) * mainRx * 0.34
-    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.2)
+    // Hot inner edge on the approaching (left) side, aligned with the tilted disk.
+    const [hotX, hotY] = pointOnDisk(0.34, Math.PI)
+    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.18)
     hotspot.addColorStop(0, `rgba(${tint},${(dark ? 0.42 : 0.28) * boost})`)
     hotspot.addColorStop(0.4, `rgba(${tint},${(dark ? 0.14 : 0.08) * boost})`)
     hotspot.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = hotspot
     ctx.beginPath()
-    ctx.arc(hotX, hotY, R * 0.2, 0, TAU)
+    ctx.arc(hotX, hotY, R * 0.18, 0, TAU)
     ctx.fill()
 
     // Gravitational wave ripple on keyboard / click impulse.
