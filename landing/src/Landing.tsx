@@ -24,6 +24,8 @@ import { useAmbientMotion } from './motion/engine.ts'
 import {
   ApertureFieldCanvas,
   CaptureFieldCanvas,
+  GlobalLineField,
+  HeroBackdropCanvas,
   LocalCoreFieldCanvas,
   SignalFieldCanvas,
 } from './motion/Scenes.tsx'
@@ -474,12 +476,13 @@ export default function Landing() {
 
   return (
     <div className="landing-root min-h-screen overflow-x-clip">
+      <GlobalLineField className="lp-global-lines" />
       <div className="lp-scroll-progress" aria-hidden="true" />
       <Header />
 
       <main>
         <section className="relative overflow-hidden">
-          <CaptureFieldCanvas className="lp-hero-backdrop" />
+          <HeroBackdropCanvas className="lp-hero-backdrop" />
           <div className="lp-grid-light lp-mask-fade pointer-events-none absolute inset-0 opacity-60" />
           <div className="relative z-10 mx-auto grid max-w-[1240px] gap-12 px-5 pb-16 pt-14 md:px-8 md:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pb-24">
             <Reveal>
@@ -1213,6 +1216,7 @@ function LegalShell({ kind, children }: { kind: LegalKind; children: ReactNode }
   usePageMeta(`${title} — Cue`, c.meta.legalDescription.replace('{title}', title))
   return (
     <div className="landing-root min-h-screen">
+      <GlobalLineField className="lp-global-lines" />
       <header className="border-b border-black/10">
         <div className="mx-auto flex h-16 max-w-[980px] items-center justify-between gap-3 px-5 md:px-8">
           <a href="/" className="lp-focus flex items-center gap-3 rounded-md">

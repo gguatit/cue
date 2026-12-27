@@ -195,26 +195,6 @@ function createCaptureField(): SceneDraw {
       ctx.stroke()
     }
 
-    // Pointer reticle (also driven by real pointer movement over the stage).
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'
-    ctx.lineWidth = 1.2
-    ctx.beginPath()
-    ctx.arc(px, py, 8, 0, TAU)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(px - 16, py)
-    ctx.lineTo(px - 4, py)
-    ctx.moveTo(px + 4, py)
-    ctx.lineTo(px + 16, py)
-    ctx.moveTo(px, py - 16)
-    ctx.lineTo(px, py - 4)
-    ctx.moveTo(px, py + 4)
-    ctx.lineTo(px, py + 16)
-    ctx.stroke()
-    ctx.fillStyle = '#f4f4f1'
-    ctx.beginPath()
-    ctx.arc(px, py, 1.7, 0, TAU)
-    ctx.fill()
   }
 }
 
@@ -337,20 +317,240 @@ function createApertureField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // pointer crosshair micro tick
-    if (ptr.active) {
-      ctx.strokeStyle = `rgba(${stroke},0.35)`
-      ctx.lineWidth = 0.8
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Global thin-line field — wraps the entire site                       */
+/* ------------------------------------------------------------------ */
+
+function createGlobalLineField(): SceneDraw {
+  const rand = mulberry32(8851)
+  const seeds = Array.from({ length: 26 }, () => ({
+    phase: rand() * TAU,
+    amp1: 10 + rand() * 18,
+    amp2: 4 + rand() * 9,
+    speed: 0.16 + rand() * 0.18,
+    slope: rand() * 0.1 - 0.05,
+  }))
+
+  return (ctx, w, h, t, dt, input) => {
+    void dt
+    ctx.clearRect(0, 0, w, h)
+    const spacing = 50
+    const count = Math.ceil(h / spacing) + 3
+    const steps = Math.max(24, Math.ceil(w / 46))
+    const impulse = input.impulse
+    ctx.lineCap = 'round'
+
+    for (let i = 0; i < count; i++) {
+      const seed = seeds[i % seeds.length]
+      const major = i % 4 === 0
+      const baseY = -44 + i * spacing + Math.sin(t * 0.24 + i * 0.45) * 18
+      const path = new Path2D()
+      for (let s = 0; s <= steps; s++) {
+        const nx = s / steps
+        const x = nx * w
+        const wave =
+          Math.sin(nx * 3.2 + t * seed.speed * 2.1 + seed.phase) * seed.amp1 +
+          Math.sin(nx * 6.5 - t * seed.speed * 3.2 + seed.phase * 0.7) * seed.amp2 +
+          (nx - 0.5) * seed.slope * h +
+          impulse * (major ? 18 : 8) * Math.sin(nx * Math.PI)
+        const y = baseY + wave
+        if (s === 0) path.moveTo(x, y)
+        else path.lineTo(x, y)
+      }
+      const breathe = 0.74 + 0.26 * Math.sin(t * 0.42 + seed.phase)
+      ctx.strokeStyle = `rgba(255,255,255,${((major ? 0.145 : 0.065) * breathe * (1 + impulse * 0.5)).toFixed(3)})`
+      ctx.lineWidth = major ? 1.05 : 0.65
+      ctx.stroke(path)
+
+      // A soft comet highlight sweeps along every few lines.
+      if (i % 3 === 0) {
+        const sweepX = (((t * 0.12 + i * 0.19) % 1.35) - 0.18) * w
+        const g = ctx.createLinearGradient(sweepX - 180, 0, sweepX + 180, 0)
+        g.addColorStop(0, 'rgba(255,255,255,0)')
+        g.addColorStop(0.42, 'rgba(255,255,255,0.04)')
+        g.addColorStop(0.5, `rgba(255,255,255,${(0.28 + impulse * 0.15).toFixed(3)})`)
+        g.addColorStop(0.58, 'rgba(255,255,255,0.04)')
+        g.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.strokeStyle = g
+        ctx.lineWidth = major ? 1.3 : 0.9
+        ctx.stroke(path)
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero backdrop — ink eclipse + warped capture field on paper         */
+/* ------------------------------------------------------------------ */
+
+function createHeroBackdropField(): SceneDraw {
+  const rand = mulberry32(7712)
+  const dust = Array.from({ length: 280 }, () => ({
+    angle: rand() * TAU,
+    radius: 0.12 + Math.pow(rand(), 0.72) * 0.9,
+    speed: 0.08 + rand() * 0.2,
+    size: 0.45 + rand() * 1.25,
+    phase: rand() * TAU,
+  }))
+  const plumes = Array.from({ length: 5 }, () => ({
+    angle: rand() * TAU,
+    radius: 0.18 + rand() * 0.22,
+    size: 0.22 + rand() * 0.16,
+    speed: 0.035 + rand() * 0.04,
+  }))
+
+  return (ctx, w, h, t, dt, input) => {
+    void dt
+    ctx.clearRect(0, 0, w, h)
+    const wide = w >= 980
+    const cx = w * (wide ? 0.73 : 0.5)
+    const cy = h * (wide ? 0.54 : 0.68)
+    const R = Math.min(w, h) * (wide ? 0.84 : 0.62)
+    const focusX = cx + Math.sin(t * 0.21) * w * 0.22
+    const focusY = cy + Math.cos(t * 0.17) * h * 0.12
+    const impulse = input.impulse
+    const click = input.click
+
+    // Slow ink plumes behind the stage: the page feels like it is bleeding into a capture field.
+    for (const plume of plumes) {
+      const angle = plume.angle + t * plume.speed
+      const x = cx + Math.cos(angle) * R * plume.radius
+      const y = cy + Math.sin(angle) * R * (plume.radius * 0.62)
+      const pr = R * plume.size * (1 + impulse * 0.08)
+      const g = ctx.createRadialGradient(x, y, 0, x, y, pr)
+      g.addColorStop(0, `rgba(11,11,11,${(0.1 + impulse * 0.04).toFixed(3)})`)
+      g.addColorStop(0.55, 'rgba(11,11,11,0.035)')
+      g.addColorStop(1, 'rgba(11,11,11,0)')
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.arc(ptr.x, ptr.y, 10, 0, TAU)
-      ctx.moveTo(ptr.x - 18, ptr.y)
-      ctx.lineTo(ptr.x - 5, ptr.y)
-      ctx.moveTo(ptr.x + 5, ptr.y)
-      ctx.lineTo(ptr.x + 18, ptr.y)
-      ctx.moveTo(ptr.x, ptr.y - 18)
-      ctx.lineTo(ptr.x, ptr.y - 5)
-      ctx.moveTo(ptr.x, ptr.y + 5)
-      ctx.lineTo(ptr.x, ptr.y + 18)
+      ctx.arc(x, y, pr, 0, TAU)
+      ctx.fill()
+    }
+
+    // Vignette-like eclipse halo centered behind the stage.
+    const eclipse = ctx.createRadialGradient(cx, cy, R * 0.03, cx, cy, R * 0.9)
+    eclipse.addColorStop(0, `rgba(11,11,11,${(0.46 + impulse * 0.16).toFixed(3)})`)
+    eclipse.addColorStop(0.34, `rgba(11,11,11,${(0.23 + impulse * 0.08).toFixed(3)})`)
+    eclipse.addColorStop(0.68, 'rgba(11,11,11,0.075)')
+    eclipse.addColorStop(1, 'rgba(11,11,11,0)')
+    ctx.fillStyle = eclipse
+    ctx.fillRect(0, 0, w, h)
+
+    // Giant observatory ring + tick marks rotating around the stage.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(t * 0.035 + impulse * 0.18)
+    ctx.strokeStyle = `rgba(11,11,11,${(0.22 + impulse * 0.22).toFixed(3)})`
+    ctx.lineWidth = 1
+    ctx.setLineDash([2, 11])
+    ctx.beginPath()
+    ctx.arc(0, 0, R * 0.62, 0, TAU)
+    ctx.stroke()
+    ctx.setLineDash([])
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * TAU
+      const major = i % 10 === 0
+      const r1 = R * 0.62
+      const r2 = r1 + (major ? R * 0.032 : R * 0.013)
+      ctx.strokeStyle = `rgba(11,11,11,${(major ? 0.28 : 0.11) + impulse * 0.15})`
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1)
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = `rgba(11,11,11,${(0.1 + impulse * 0.18).toFixed(3)})`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.arc(0, 0, R * 0.58, 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+
+    // Warped topographic contour field: 36 rings bending toward the pointer and pulsing on input.
+    const rings = 36
+    const steps = 72
+    for (let i = 0; i < rings; i++) {
+      const baseR = R * (0.16 + i * 0.034)
+      const major = i % 6 === 0
+      const alpha = (major ? 0.25 : 0.1) * (0.78 + 0.22 * Math.sin(t * 0.35 + i * 0.4)) * (1 + impulse * 0.5)
+      ctx.strokeStyle = `rgba(11,11,11,${alpha.toFixed(3)})`
+      ctx.lineWidth = major ? 1.1 : 0.7
+      ctx.beginPath()
+      for (let s = 0; s <= steps; s++) {
+        const a = (s / steps) * TAU
+        const x0 = cx + Math.cos(a) * baseR
+        const y0 = cy + Math.sin(a) * baseR * 0.86
+        const dx = x0 - focusX
+        const dy = y0 - focusY
+        const d = Math.hypot(dx, dy) + 40
+        const pull = (R * 0.075) / (d / (R * 0.42) + 0.55) * (1 + impulse * 1.7)
+        const ripple = Math.sin(a * 5 + baseR * 0.045 - t * 1.35) * (1.6 + impulse * 11)
+        const wx = x0 - (dx / d) * pull * 0.36 + (dx / d) * ripple
+        const wy = y0 - (dy / d) * pull * 0.36 + (dy / d) * ripple * 0.8
+        if (s === 0) ctx.moveTo(wx, wy)
+        else ctx.lineTo(wx, wy)
+      }
+      ctx.closePath()
+      ctx.stroke()
+    }
+
+    // A slow scanner beam gives the hero an eerie, precise instrument feel.
+    const sweep = ((t * 0.045 + 0.12) % 1) * 1.18 - 0.09
+    const sx = w * sweep
+    const beam = ctx.createLinearGradient(sx - 70, 0, sx + 70, 0)
+    beam.addColorStop(0, 'rgba(11,11,11,0)')
+    beam.addColorStop(0.5, `rgba(11,11,11,${(0.07 + impulse * 0.1).toFixed(3)})`)
+    beam.addColorStop(1, 'rgba(11,11,11,0)')
+    ctx.fillStyle = beam
+    ctx.fillRect(sx - 70, 0, 140, h)
+    ctx.strokeStyle = `rgba(11,11,11,${(0.28 + impulse * 0.35).toFixed(3)})`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(sx, 0)
+    ctx.lineTo(sx, h)
+    ctx.stroke()
+
+    // Ink dust spiraling into the field.
+    ctx.lineCap = 'round'
+    const boost = 1 + impulse * 1.1
+    for (const mote of dust) {
+      const angle = mote.angle + t * mote.speed * 0.35 * boost
+      const radius = R * mote.radius * (1 + 0.025 * Math.sin(t * 0.4 + mote.phase))
+      const x = cx + Math.cos(angle) * radius
+      const y = cy + Math.sin(angle) * radius * 0.86
+      const prevAngle = angle - 0.07 * mote.speed * boost
+      const px0 = cx + Math.cos(prevAngle) * radius
+      const py0 = cy + Math.sin(prevAngle) * radius * 0.86
+      const near = Math.max(0, 1 - Math.hypot(x - focusX, y - focusY) / (R * 0.55))
+      const alpha = 0.1 + near * 0.44 + impulse * 0.14
+      ctx.strokeStyle = `rgba(11,11,11,${Math.min(0.8, alpha).toFixed(3)})`
+      ctx.lineWidth = mote.size * (0.55 + near * 0.75)
+      ctx.beginPath()
+      ctx.moveTo(px0, py0)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+
+    if (impulse > 0.01) {
+      const radius = 30 + (1 - impulse) * Math.max(w, h) * 0.82
+      ctx.strokeStyle = `rgba(11,11,11,${(impulse * 0.42).toFixed(3)})`
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius, 0, TAU)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(11,11,11,${(impulse * 0.2).toFixed(3)})`
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius * 0.7, 0, TAU)
+      ctx.stroke()
+    }
+    if (click > 0.01) {
+      const radius = 14 + (1 - click) * 96
+      ctx.strokeStyle = `rgba(11,11,11,${(click * 0.34).toFixed(3)})`
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius, 0, TAU)
       ctx.stroke()
     }
   }
@@ -397,6 +597,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     g.addColorStop(1, `rgba(${tint},${alpha * 0.1})`)
     return g
   }
+  let bloom: HTMLCanvasElement | null = null
 
   return (ctx, w, h, t, dt, input) => {
     void dt
@@ -486,6 +687,24 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.beginPath()
     ctx.arc(cx, cy, horizon * 0.97, 0, TAU)
     ctx.fill()
+
+    // Smooth elliptical haze keeps the disk from reading as separate vector lines.
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
+    ctx.scale(1, 0.24)
+    const haze = ctx.createRadialGradient(0, 0, mainRx * 0.1, 0, 0, mainRx * 1.06)
+    haze.addColorStop(0, `rgba(${tint},0)`)
+    haze.addColorStop(0.26, `rgba(${tint},0)`)
+    haze.addColorStop(0.38, `rgba(${tint},${(0.14 * boost).toFixed(3)})`)
+    haze.addColorStop(0.64, `rgba(${tint},${(0.06 * boost).toFixed(3)})`)
+    haze.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = haze
+    ctx.beginPath()
+    ctx.arc(0, 0, mainRx * 1.06, 0, TAU)
+    ctx.fill()
+    ctx.restore()
 
     // Lensed underside arc (smaller, dimmer).
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
@@ -594,6 +813,28 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.beginPath()
       ctx.ellipse(cx, cy, innerRing, innerRing * 0.62, tilt, 0, TAU)
       ctx.stroke()
+    }
+
+    // Low-resolution bloom softens the hard vector strokes into real light.
+    if (dark) {
+      if (!bloom) bloom = document.createElement('canvas')
+      const bw = Math.max(1, Math.round(w * 0.34))
+      const bh = Math.max(1, Math.round(h * 0.34))
+      if (bloom.width !== bw || bloom.height !== bh) {
+        bloom.width = bw
+        bloom.height = bh
+      }
+      const bctx = bloom.getContext('2d')
+      if (bctx) {
+        bctx.clearRect(0, 0, bw, bh)
+        bctx.drawImage(ctx.canvas, 0, 0, bw, bh)
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.globalAlpha = 0.62 + impulse * 0.18
+        ctx.filter = 'blur(5px)'
+        ctx.drawImage(bloom, 0, 0, w, h)
+        ctx.restore()
+      }
     }
 
     ctx.globalCompositeOperation = 'source-over'
@@ -708,6 +949,18 @@ function createSignalField(): SceneDraw {
       ctx.stroke()
     }
   }
+}
+
+export function GlobalLineField({ className = '' }: { className?: string }) {
+  const draw = useMemo(() => createGlobalLineField(), [])
+  const ref = useSceneCanvas(draw, { reducedTime: 3.2 })
+  return <canvas ref={ref} aria-hidden="true" className={className} />
+}
+
+export function HeroBackdropCanvas({ className = '' }: { className?: string }) {
+  const draw = useMemo(() => createHeroBackdropField(), [])
+  const ref = useSceneCanvas(draw, { reducedTime: 4.4 })
+  return <canvas ref={ref} aria-hidden="true" className={className} />
 }
 
 export function CaptureFieldCanvas({ className = '' }: { className?: string }) {

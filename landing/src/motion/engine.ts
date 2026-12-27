@@ -64,6 +64,8 @@ export function useAmbientMotion() {
     const setPointerVars = (event: PointerEvent) => {
       root.style.setProperty('--lp-mx', `${event.clientX.toFixed(1)}px`)
       root.style.setProperty('--lp-my', `${event.clientY.toFixed(1)}px`)
+      root.style.setProperty('--lp-nx', (event.clientX / Math.max(1, window.innerWidth)).toFixed(4))
+      root.style.setProperty('--lp-ny', (event.clientY / Math.max(1, window.innerHeight)).toFixed(4))
       const card = event.target instanceof Element
         ? event.target.closest<HTMLElement>('.lp-card-lift')
         : null
@@ -89,10 +91,14 @@ export function useAmbientMotion() {
     const onLeave = () => {
       root.style.setProperty('--lp-mx', '50vw')
       root.style.setProperty('--lp-my', '30vh')
+      root.style.setProperty('--lp-nx', '0.5')
+      root.style.setProperty('--lp-ny', '0.5')
     }
 
     root.style.setProperty('--lp-mx', '50vw')
     root.style.setProperty('--lp-my', '30vh')
+    root.style.setProperty('--lp-nx', '0.5')
+    root.style.setProperty('--lp-ny', '0.5')
     window.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerleave', onLeave)
     return () => {
@@ -117,6 +123,7 @@ export function useSceneCanvas(
     if (!ctx) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const pointer: Pointer = { x: 0, y: 0, active: false }
+    const target: Pointer = { x: 0, y: 0, active: false }
     const motion: MotionInput = { pointer, impulse: 0, click: 0 }
 
     let raf = 0
@@ -132,6 +139,12 @@ export function useSceneCanvas(
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       w = rect.width
       h = rect.height
+      if (!pointer.active && target.x === 0 && target.y === 0) {
+        pointer.x = w * 0.5
+        pointer.y = h * 0.42
+        target.x = pointer.x
+        target.y = pointer.y
+      }
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -143,6 +156,10 @@ export function useSceneCanvas(
       if (reduced || !visible || document.hidden) return
       const dt = Math.min(0.045, Math.max(0, (now - last) / 1000))
       last = now
+      const ease = 1 - Math.exp(-dt * 6.4)
+      pointer.x += (target.x - pointer.x) * ease
+      pointer.y += (target.y - pointer.y) * ease
+      pointer.active = target.active
       const decay = Math.exp(-dt * 2.4)
       motion.impulse *= decay
       motion.click *= Math.exp(-dt * 4.2)
@@ -177,11 +194,11 @@ export function useSceneCanvas(
         event.clientY >= rect.top &&
         event.clientY <= rect.bottom
       if (inside) {
-        pointer.x = event.clientX - rect.left
-        pointer.y = event.clientY - rect.top
-        pointer.active = true
+        target.x = event.clientX - rect.left
+        target.y = event.clientY - rect.top
+        target.active = true
       } else {
-        pointer.active = false
+        target.active = false
       }
     }
     const onPointerMove = (event: PointerEvent) => updatePointer(event)
