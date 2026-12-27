@@ -922,6 +922,24 @@ function createLocalCoreField(dark: boolean): SceneDraw {
 
       ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
 
+      // One soft continuous accretion band, not a stack of separate rings.
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.rotate(tilt)
+      const bandStart = front ? 0.02 * Math.PI : 1.02 * Math.PI
+      const bandEnd = front ? 0.98 * Math.PI : 1.98 * Math.PI
+      for (const [width, alpha] of [
+        [R * 0.06, front ? 0.045 : 0.025],
+        [R * 0.02, front ? 0.15 : 0.075],
+      ] as const) {
+        ctx.strokeStyle = dopplerGradient(ctx, 0, diskRx * 0.74, alpha * boost)
+        ctx.lineWidth = width
+        ctx.beginPath()
+        ctx.ellipse(0, 0, diskRx * 0.74, diskRy * 0.74, 0, bandStart, bandEnd)
+        ctx.stroke()
+      }
+      ctx.restore()
+
       // Fine flowing arcs instead of stacked full-ring layers.
       ctx.save()
       ctx.translate(cx, cy)
@@ -1011,24 +1029,28 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     // Front half of the disk crosses in front of the lower shadow.
     drawDiskHalf(true)
 
-    // Hot inner edge on the approaching (left) side, exactly on the disk plane.
-    const [hotX, hotY] = pointOnDisk(0.32, Math.PI)
-    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.19)
-    hotspot.addColorStop(0, `rgba(${tint},${((dark ? 0.46 : 0.3) * boost).toFixed(3)})`)
-    hotspot.addColorStop(0.4, `rgba(${tint},${((dark ? 0.14 : 0.08) * boost).toFixed(3)})`)
+    // Doppler-brightened approaching side, elongated along the disk plane.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
+    ctx.scale(1, 0.34)
+    const hotX = -diskRx * 0.4
+    const hotspot = ctx.createRadialGradient(hotX, 0, 0, hotX, 0, diskRx * 0.35)
+    hotspot.addColorStop(0, `rgba(${tint},${((dark ? 0.22 : 0.14) * boost).toFixed(3)})`)
+    hotspot.addColorStop(0.45, `rgba(${tint},${((dark ? 0.075 : 0.04) * boost).toFixed(3)})`)
     hotspot.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = hotspot
     ctx.beginPath()
-    ctx.arc(hotX, hotY, R * 0.19, 0, TAU)
+    ctx.arc(hotX, 0, diskRx * 0.35, 0, TAU)
     ctx.fill()
-    const [coreX, coreY] = pointOnDisk(0.3, Math.PI)
-    const hotCore = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, R * 0.08)
-    hotCore.addColorStop(0, `rgba(${tint},${((dark ? 0.58 : 0.36) * boost).toFixed(3)})`)
+    const hotCore = ctx.createRadialGradient(hotX, 0, 0, hotX, 0, diskRx * 0.13)
+    hotCore.addColorStop(0, `rgba(${tint},${((dark ? 0.34 : 0.2) * boost).toFixed(3)})`)
     hotCore.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = hotCore
     ctx.beginPath()
-    ctx.arc(coreX, coreY, R * 0.08, 0, TAU)
+    ctx.arc(hotX, 0, diskRx * 0.13, 0, TAU)
     ctx.fill()
+    ctx.restore()
 
     // Gravitational wave ripple on keyboard / click impulse.
     if (impulse > 0.01) {
