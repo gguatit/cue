@@ -26,7 +26,6 @@ import {
   CaptureFieldCanvas,
   GlobalLineField,
   HeroBackdropCanvas,
-  LocalCoreFieldCanvas,
   SignalFieldCanvas,
 } from './motion/Scenes.tsx'
 import './landing.css'
@@ -855,7 +854,6 @@ export default function Landing() {
 
               <Reveal delay={100}>
                 <div className="relative overflow-hidden rounded-[24px] border border-white/10 bg-[#0b0b0b] p-6 text-[#f4f4f1] md:p-8">
-                  <LocalCoreFieldCanvas dark className="lp-privacy-core" />
                   <div className="relative z-10">
                     <div className="flex items-center justify-between">
                       <span className="lp-mono text-[10px] tracking-[0.16em] text-white/45">DATA FLOW</span>
@@ -1070,7 +1068,6 @@ export default function Landing() {
       </main>
 
       <footer className="lp-spot-dark relative overflow-hidden border-t border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
-        <LocalCoreFieldCanvas dark className="lp-footer-core" />
         <div className="relative z-10 mx-auto max-w-[1240px] px-5 py-12 md:px-8 md:py-16">
           <div className="grid gap-10 md:grid-cols-[1.2fr_0.8fr_0.8fr_0.8fr]">
             <div>

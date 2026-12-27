@@ -1042,16 +1042,6 @@
     linear-gradient(0deg, rgba(11, 11, 11, 0.34) 0%, transparent 30%);
 }
 
-.landing-root .lp-privacy-core {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  opacity: 0.72;
-}
-
 .landing-root .lp-global-lines {
   position: fixed;
   inset: 0;
@@ -1109,18 +1099,6 @@
   -webkit-mask-image: radial-gradient(ellipse at 76% 28%, #000 0%, transparent 68%);
 }
 
-.landing-root .lp-footer-core {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  opacity: 0.42;
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.45) 48%, #000 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.45) 48%, #000 100%);
-}
-
 @media (max-width: 1023px) {
   .landing-root .lp-honest-aperture {
     opacity: 0.56;
@@ -1136,14 +1114,8 @@
     background:
       linear-gradient(180deg, rgba(11, 11, 11, 0.68) 0%, rgba(11, 11, 11, 0.42) 50%, rgba(11, 11, 11, 0.16) 100%);
   }
-  .landing-root .lp-privacy-core {
-    opacity: 0.5;
-  }
   .landing-root .lp-stats-signal {
     opacity: 0.3;
-  }
-  .landing-root .lp-footer-core {
-    opacity: 0.26;
   }
 }
 
