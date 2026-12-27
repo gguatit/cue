@@ -135,7 +135,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Settings**: provider, model, key, answer language/level, display duration, output methods, hotkeys, mouse trigger, theme, and meeting detection policy.
 - **Profiles**: save and apply local settings profiles. API keys are not included.
 - **Backup/import**: export and import settings as JSON. Keys are never exported.
-- **Test shortcut**: [Cue Test Lab](https://cue.neikos.kr) in the browser, for checking capture, AI answers, and watermarks during a presentation.
+- **Test shortcut**: [Cue Test Lab](https://cue-lab.neikos.kr) in the browser, for checking capture, AI answers, and watermarks during a presentation.
 - **Theme**: dark, light, or system theme and accent color in settings. Overlay and tray stay dark.
 
 ### Lab

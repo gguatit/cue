@@ -1751,10 +1751,11 @@ pub fn shortcut_installed() -> bool {
     crate::shortcut::installed()
 }
 
-const ALLOWED_LINKS: [&str; 3] = [
+const ALLOWED_LINKS: [&str; 4] = [
     "https://github.com/gguatit/cue",
     "https://github.com/gguatit",
     "https://cue.neikos.kr",
+    "https://cue-lab.neikos.kr",
 ];
 
 fn link_allowed(url: &str) -> bool {
@@ -2611,7 +2612,8 @@ mod tests {
         assert!(link_allowed("https://github.com/gguatit"));
         assert!(link_allowed("https://github.com/gguatit/"));
         assert!(link_allowed("https://cue.neikos.kr"));
-        assert!(link_allowed("https://cue.neikos.kr/prompts/cue-prompts.md"));
+        assert!(link_allowed("https://cue-lab.neikos.kr"));
+        assert!(link_allowed("https://cue-lab.neikos.kr/prompts/cue-prompts.md"));
         assert!(!link_allowed("https://example.com"));
         assert!(!link_allowed("http://github.com/gguatit"));
         assert!(!link_allowed("http://cue.neikos.kr"));

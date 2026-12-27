@@ -4,7 +4,7 @@ import { openExternal } from '../../lib/tauri'
 import { useAnswer } from '../../stores/answer'
 import { ERROR_CODES, SECTIONS } from './helpContent'
 
-const TEST_SITE_URL = 'https://cue.neikos.kr'
+const TEST_SITE_URL = 'https://cue-lab.neikos.kr'
 
 export default function HelpTab() {
   const t = useT()
