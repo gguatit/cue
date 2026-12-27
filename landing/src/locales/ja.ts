@@ -4,7 +4,7 @@ export const ja: SiteCopy = {
   meta: {
     title: 'Cue — ポインターの下の問題を、一度の静かな操作で',
     description:
-      'Cueは、ポインターの下の問題をキャプチャして接続したビジョンAIに問い合わせ、オーバーレイ・トレイ・キーボードLED・画面の明るさ・Cue Airで回答を表示するローカル優先のWindowsデスクトップアプリです。v1.6.0、MIT License。',
+      'Cueは、ポインターの下の問題をキャプチャして接続したビジョンAIに問い合わせ、オーバーレイ・トレイ・キーボードLED・画面の明るさ・Cue Airで回答を表示するローカル優先のWindowsデスクトップアプリです。v{version}、MIT License。',
     legalDescription:
       'Cue {title}。Cueはローカル優先のWindowsデスクトップアプリで、サーバー・アカウント・テレメトリーはありません。',
   },

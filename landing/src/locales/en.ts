@@ -4,7 +4,7 @@ export const en: SiteCopy = {
   meta: {
     title: 'Cue — the question under your pointer, in one quiet action',
     description:
-      'Cue is a local-first Windows desktop app that captures the question under your pointer, asks the vision AI you connected, and shows the answer through an overlay, tray icon, keyboard LED, screen brightness, or Cue Air. v1.6.0, MIT License.',
+      'Cue is a local-first Windows desktop app that captures the question under your pointer, asks the vision AI you connected, and shows the answer through an overlay, tray icon, keyboard LED, screen brightness, or Cue Air. v{version}, MIT License.',
     legalDescription:
       'Cue {title}. Cue is a local-first Windows desktop app with no server, account, or telemetry.',
   },

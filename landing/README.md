@@ -18,3 +18,12 @@ npm run deploy
 ## 배포
 
 Cloudflare Worker static assets로 `cue.neikos.kr`에 배포합니다. `wrangler.jsonc`의 `assets.directory`는 `./dist`입니다.
+
+- 빌드: `npm run build`
+- 자체 포함 Worker 생성(배포용): `npm run worker` → OS 임시 폴더의 `opencode/cue-landing-worker.b64`
+- `wrangler` 로그인이 되어 있으면 `npm run deploy`
+- 로그인이 안 되어 있으면 생성한 Worker를 Cloudflare MCP `workers_legacy_scripts_update`로 업로드
+
+## 자동 버전 반영
+
+Worker의 `/api/release`가 GitHub Releases의 최신 `latest.json`·`SHA256.txt`·설치 파일 크기를 읽어 캐시합니다. 랜딩은 페이지 로드 시 이 API를 호출해 버전·다운로드 URL·파일명·크기·SHA256을 자동으로 바꿉니다. GitHub가 잠시 응답하지 않을 때를 대비해 `src/release.ts`의 `FALLBACK_RELEASE`와 각 로케일의 메타 설명도 릴리즈 버전에 맞춰 둡니다.

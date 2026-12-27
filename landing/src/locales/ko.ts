@@ -4,7 +4,7 @@ export const ko = {
   meta: {
     title: 'Cue — 화면 속 문제를, 한 번의 동작으로',
     description:
-      'Cue는 Windows에서 포인터 아래 문제를 캡처해 내가 연결한 비전 AI에 묻고, 오버레이·트레이·키보드 LED·화면 밝기·Cue Air로 답을 보여주는 로컬 우선 데스크톱 앱입니다. v1.6.0, MIT License.',
+      'Cue는 Windows에서 포인터 아래 문제를 캡처해 내가 연결한 비전 AI에 묻고, 오버레이·트레이·키보드 LED·화면 밝기·Cue Air로 답을 보여주는 로컬 우선 데스크톱 앱입니다. v{version}, MIT License.',
     legalDescription:
       'Cue {title}. Cue는 로컬 우선 Windows 데스크톱 앱이며 서버·계정·텔레메트리가 없습니다.',
   },

@@ -94,7 +94,7 @@ Windows 10/11 x64 전용 시험 보조 데스크톱 앱. React 19 + Vite + Tailw
 ## 릴리스·검증
 
 - **설치·제거는 사용자가 직접 한다.** 빌드한 설치 파일 경로만 알려주고, 에이전트가 실행해서 설치/업그레이드/삭제하지 않는다. `uninstall.exe`, `Cue_*_x64-setup.exe`, `taskkill`, `sc`, `schtasks`로 앱 상태를 바꾸지 않는다.
-- 버전은 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`(+ lockfile)을 함께 올리고 `docs/CHANGELOG.md`를 갱신한다. 현재 버전: **1.6.0**.
+- 버전은 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`(+ lockfile)을 함께 올리고 `docs/CHANGELOG.md`를 갱신한다. 현재 버전: **1.6.1**.
 - 릴리즈 전 `scripts/release-check.ps1 -Remote`로 버전 파일·CHANGELOG·artifacts·latest.json·해시·서명과 GitHub 업로드본을 검사한다.
 - **릴리스 주기**: 버그 하나를 고칠 때마다 릴리즈하지 않는다. 변경을 모아 두고 다음 중 하나를 채우면 릴리즈한다: P1 버그 2개 이상, P2 버그 5개 이상, 사용자 체감 기능 1개와 그 테스트·문서, 또는 2주 이상 누적. 보안 취약점·데이터 손실·앱 실행 불가 버그는 즉시 패치 릴리즈한다. 패치 릴리즈는 모아 둔 버그/보안 수정, 마이너는 기능, 메이저는 호환성 파괴 변경에 쓴다.
 - 릴리스는 GitHub Actions 없이 수동으로 진행한다.
@@ -104,11 +104,12 @@ Windows 10/11 x64 전용 시험 보조 데스크톱 앱. React 19 + Vite + Tailw
   4. `scripts/latest-json.ps1 -Version X.Y.Z -Setup <setup> -Signature <sig> -NotesFile <utf8-notes>`로 BOM 없는 `latest.json`을 생성한다. 스크립트가 `windows-x86_64.signature`와 GitHub release URL을 채운다.
   5. `gh release create vX.Y.Z --draft ...`로 setup, `.sig`, `latest.json`, `SHA256.txt`, `cue.exe`를 업로드한 뒤 `gh release edit vX.Y.Z --draft=false --latest`로 게시.
   6. `https://github.com/gguatit/cue/releases/latest/download/latest.json`이 200이고 version이 맞는지, UTF-8 BOM이 없는지 확인.
+  7. 랜딩 `https://cue.neikos.kr/api/release`가 새 버전을 반환하는지 확인. 랜딩은 GitHub 최신 릴리즈를 자동 반영하므로 보통 재배포가 필요 없지만, `landing/src/release.ts`의 정적 폴백과 로케일 메타 설명도 새 버전에 맞춰 갱신하고 화면 변경이 있으면 `npm run build && npm run worker`로 재배포한다.
 - 서명 키는 `%USERPROFILE%\.tauri\cue\cue.key`와 비밀번호 관리자에만 보관한다. 키를 분실하거나 교체하면 기존 사용자는 수동 설치해야 한다.
 - 첫 업데이터 릴리스(0.1.2)는 0.1.0/0.1.1 사용자가 한 번 직접 설치해야 한다. 이후 버전은 설정 → 정보에서 자동으로 확인·설치할 수 있다.
 - 빌드 산출물은 항상 `artifacts/`에 일반 이름(`Cue_<version>_x64-setup.exe`, `cue.exe`)으로 복사하고 `SHA256.txt`를 갱신한다. 임시 접미사(`-new` 등)를 쓰지 않는다.
 - 새 버전 빌드와 해시 검증이 끝난 뒤에만 이전 버전 installer/exe를 삭제한다. 실패하면 이전 버전을 유지한다.
-- 1.6.0 코드 검증: `npm run check`, `npm test`(282), `cargo test`(208). 서명 릴리스 빌드는 키를 설정한 뒤 `npm run tauri build`로 확인한다.
+- 1.6.1 코드 검증: `npm run check`, `npm test`(282), `cargo test`(208). 서명 릴리스 빌드는 키를 설정한 뒤 `npm run tauri build`로 확인한다.
 - 보호 탭 자동 갱신은 `src/lib/securityAutoRefresh.ts`에서 5분 캐시한다. 새로고침 버튼과 보호 복구는 강제 갱신을 사용한다.
 - 빌드 캐시는 삭제하지 않는다: `src-tauri/target/debug`, `src-tauri/target/release/deps`, `build`, `.fingerprint`, `incremental`, `node_modules`, Cargo/npm 캐시.
 - README의 시험 규정·제재 경고는 의도된 내용이므로 삭제하거나 약화하지 말 것.

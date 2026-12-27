@@ -19,18 +19,11 @@ import {
 } from 'lucide-react'
 import { LANGUAGES, useSite, type Lang } from './i18n.tsx'
 import type { LegalBlock, LegalKind } from './locales/types'
+import { useRelease } from './release.ts'
 import './landing.css'
 
-const VERSION = '1.6.0'
-const SETUP_FILE = `Cue_${VERSION}_x64-setup.exe`
-const SETUP_SIZE = '303,469,808 bytes'
-const SETUP_SHA =
-  '7F9B6B552D2C6702271A68B5CCEB037DF5C2999D874D1720D47E2818E3BE755D'
 const GITHUB = 'https://github.com/gguatit/cue'
 const RELEASES = `${GITHUB}/releases/latest`
-const RELEASE_TAG = `${GITHUB}/releases/tag/v${VERSION}`
-const SETUP_URL = `${GITHUB}/releases/download/v${VERSION}/${SETUP_FILE}`
-const PORTABLE_URL = `${GITHUB}/releases/download/v${VERSION}/cue.exe`
 const ISSUES = `${GITHUB}/issues`
 const LEGAL_DOC = `${GITHUB}/blob/main/docs/LEGAL_RISKS.md`
 const ARCH_DOC = `${GITHUB}/blob/main/docs/ARCHITECTURE.md`
@@ -311,16 +304,17 @@ const PROVIDERS = ['OpenCode Go', 'OpenCode Zen', 'OpenAI', 'Google', 'Anthropic
 
 export default function Landing() {
   const { c } = useSite()
-  usePageMeta(c.meta.title, c.meta.description)
+  const release = useRelease()
+  usePageMeta(c.meta.title, c.meta.description.replace('v{version}', `v${release.version}`))
   const [copied, setCopied] = useState(false)
-  const downloadTitle = c.download.title1.replace('{version}', VERSION)
-  const downloadTitle2 = c.download.title2.replace('{version}', VERSION)
+  const downloadTitle = c.download.title1.replace('{version}', release.version)
+  const downloadTitle2 = c.download.title2.replace('{version}', release.version)
   const [noteBefore, noteAfter] = c.download.note.split('{portable}')
   const [metaBefore, metaAfter] = c.download.fileMeta.split('{notes}')
 
   const copyHash = async () => {
     try {
-      await navigator.clipboard.writeText(SETUP_SHA)
+      await navigator.clipboard.writeText(release.setupSha)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
@@ -338,7 +332,7 @@ export default function Landing() {
           <div className="relative mx-auto grid max-w-[1240px] gap-12 px-5 pb-16 pt-14 md:px-8 md:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pb-24">
             <Reveal>
               <p className="lp-mono text-[10px] font-medium tracking-[0.18em] text-black/50">
-                WINDOWS 10/11 x64 · v{VERSION} · MIT LICENSE
+                {`WINDOWS 10/11 x64 · v${release.version} · MIT LICENSE`}
               </p>
               <h1 className="mt-6 max-w-[680px] text-[clamp(2.75rem,4.4vw,4.35rem)] font-semibold leading-[1.06] tracking-[-0.065em]">
                 {c.hero.title1}
@@ -349,13 +343,13 @@ export default function Landing() {
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a
-                  href={SETUP_URL}
+                  href={release.setupUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lp-focus group inline-flex h-12 items-center gap-2.5 rounded-full bg-[#0b0b0b] px-6 text-sm font-medium text-white transition-colors hover:bg-black/85"
                 >
                   <Download className="h-4 w-4 transition-transform duration-300 group-hover:translate-y-0.5" />
-                  {c.hero.download.replace('{version}', VERSION)}
+                  {c.hero.download.replace('{version}', release.version)}
                 </a>
                 <a
                   href={GITHUB}
@@ -761,7 +755,7 @@ export default function Landing() {
                   {c.compat.rows.map(([label, value]) => (
                     <div key={label} className="grid gap-1 px-5 py-4 sm:grid-cols-[180px_1fr] sm:gap-6 md:px-7">
                       <dt className="lp-mono text-[10px] tracking-[0.12em] text-black/40 sm:pt-0.5">{label}</dt>
-                      <dd className="text-sm leading-6 text-black/70">{value.replace('{version}', VERSION)}</dd>
+                      <dd className="text-sm leading-6 text-black/70">{value.replace('{version}', release.version)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -797,13 +791,13 @@ export default function Landing() {
 
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                   <a
-                    href={SETUP_URL}
+                    href={release.setupUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="lp-focus group inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-[#f4f4f1] px-6 text-sm font-semibold text-[#0b0b0b] transition-colors hover:bg-white"
                   >
                     <Download className="h-4 w-4 transition-transform duration-300 group-hover:translate-y-0.5" />
-                    {c.download.getButton.replace('{file}', SETUP_FILE)}
+                    {c.download.getButton.replace('{file}', release.setupFile)}
                   </a>
                   <a
                     href={RELEASES}
@@ -817,7 +811,7 @@ export default function Landing() {
                 </div>
                 <p className="mt-5 text-xs text-white/38">
                   {noteBefore}
-                  <a href={PORTABLE_URL} target="_blank" rel="noopener noreferrer" className="lp-link-underline text-white/60">
+                  <a href={release.portableUrl} target="_blank" rel="noopener noreferrer" className="lp-link-underline text-white/60">
                     {c.download.portable}
                   </a>
                   {noteAfter}
@@ -827,7 +821,7 @@ export default function Landing() {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="lp-mono text-[10px] tracking-[0.14em] text-white/40">SHA-256</p>
-                      <p className="mt-1 break-all lp-mono text-[11px] leading-5 text-white/65">{SETUP_SHA}</p>
+                      <p className="mt-1 break-all lp-mono text-[11px] leading-5 text-white/65">{release.setupSha}</p>
                     </div>
                     <button
                       type="button"
@@ -840,8 +834,8 @@ export default function Landing() {
                     </button>
                   </div>
                   <p className="mt-3 text-[11px] text-white/35">
-                    {metaBefore.replace('{size}', SETUP_SIZE).replace('{version}', VERSION)}
-                    <a href={RELEASE_TAG} target="_blank" rel="noopener noreferrer" className="lp-link-underline text-white/55">
+                    {metaBefore.replace('{size}', release.setupSize).replace('{version}', release.version)}
+                    <a href={release.releaseTagUrl} target="_blank" rel="noopener noreferrer" className="lp-link-underline text-white/55">
                       {c.download.releaseNotes}
                     </a>
                     {metaAfter}
@@ -921,7 +915,7 @@ export default function Landing() {
               </a>
               <p className="mt-4 max-w-[300px] text-sm leading-6 text-white/45">{c.footer.tagline}</p>
               <p className="mt-5 lp-mono text-[9px] tracking-[0.12em] text-white/30">
-                WINDOWS 10/11 x64 · MIT LICENSE · v{VERSION}
+                {`WINDOWS 10/11 x64 · MIT LICENSE · v${release.version}`}
               </p>
             </div>
             <div>

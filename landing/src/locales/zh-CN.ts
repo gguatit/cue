@@ -4,7 +4,7 @@ export const zhCN: SiteCopy = {
   meta: {
     title: 'Cue — 指针下的问题，一次安静的操作',
     description:
-      'Cue 是一款本地优先的 Windows 桌面应用：捕获指针下方的问题，发送给你连接的视觉 AI，并通过悬浮层、托盘、键盘 LED、屏幕亮度或 Cue Air 显示答案。v1.6.0，MIT License。',
+      'Cue 是一款本地优先的 Windows 桌面应用：捕获指针下方的问题，发送给你连接的视觉 AI，并通过悬浮层、托盘、键盘 LED、屏幕亮度或 Cue Air 显示答案。v{version}，MIT License。',
     legalDescription:
       'Cue {title}。Cue 是本地优先的 Windows 桌面应用，没有服务器、账号或遥测。',
   },
