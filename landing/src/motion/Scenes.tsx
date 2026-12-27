@@ -326,8 +326,8 @@ function createApertureField(dark: boolean): SceneDraw {
 
 function createGlobalLineField(): SceneDraw {
   const rand = mulberry32(27188)
-  const cols = 17
-  const rows = 17
+  const cols = 19
+  const rows = 19
   const particles: Array<{
     x: number
     y: number
@@ -353,13 +353,13 @@ function createGlobalLineField(): SceneDraw {
         y: hy,
         hx,
         hy,
-        speed: 0.14 + rand() * 0.2,
-        size: 0.45 + rand() * 0.75,
+        speed: 0.16 + rand() * 0.22,
+        size: 0.5 + rand() * 0.8,
         phase: rand() * TAU,
-        vx: Math.cos(seedAngle) * 0.14,
-        vy: Math.sin(seedAngle) * 0.14,
-        ambient: rand() < 0.45,
-        response: 0.42 + rand() * 0.58,
+        vx: Math.cos(seedAngle) * 0.16,
+        vy: Math.sin(seedAngle) * 0.16,
+        ambient: rand() < 0.35,
+        response: 0.5 + rand() * 0.5,
       })
     }
   }
@@ -401,20 +401,20 @@ function createGlobalLineField(): SceneDraw {
     const bandX = bandXPhase * w
     const bandSpanY = Math.max(90, h * 0.13)
     const bandSpanX = Math.max(90, w * 0.13)
-    const steer = dt > 0 ? 1 - Math.exp(-dt * 3.4) : 0
-    const maxSpeed = 0.52
+    const steer = dt > 0 ? 1 - Math.exp(-dt * 3.6) : 0
+    const maxSpeed = 0.58
 
     for (const dot of particles) {
       const resp = dot.ambient ? 0 : dot.response
 
       // Continuous left-to-right current with a gentle zero-mean wave.
-      const flowWave = 0.9 + 0.24 * Math.sin(dot.hy * 10 + t * 0.42 + dot.phase * 0.4)
+      const flowWave = 0.95 + 0.26 * Math.sin(dot.hy * 10 + t * 0.42 + dot.phase * 0.4)
       let tvx = dot.speed * flowWave
       let tvy =
         dot.speed *
-          (0.48 * Math.sin(dot.x * 4.6 + t * 0.38 + dot.phase) +
-            0.3 * Math.cos(dot.hy * 7.5 - t * 0.3)) +
-        (dot.hy - dot.y) * (dot.ambient ? 2.1 : 2.5)
+          (0.52 * Math.sin(dot.x * 4.6 + t * 0.38 + dot.phase) +
+            0.34 * Math.cos(dot.hy * 7.5 - t * 0.3)) +
+        (dot.hy - dot.y) * (dot.ambient ? 2.0 : 2.4)
 
       if (resp > 0) {
         const dx = dot.x - pnx
@@ -425,26 +425,26 @@ function createGlobalLineField(): SceneDraw {
         const ldx = dot.x - lagX
         const ldy = dot.y - lagY
         const lagDist = Math.sqrt(ldx * ldx + ldy * ldy) + 0.02
-        const followField = Math.exp(-lagDist * lagDist * 8) * resp
-        tvx += (-ldy / lagDist) * 0.58 * followField
-        tvy += (ldx / lagDist) * 0.58 * followField
+        const followField = Math.exp(-lagDist * lagDist * 7.2) * resp
+        tvx += (-ldy / lagDist) * 0.8 * followField
+        tvy += (ldx / lagDist) * 0.8 * followField
 
         if (press > 0.01) {
-          const hold = press * Math.exp(-dist * dist * 16) * resp
-          tvx += (-dy / dist) * 0.95 * hold - (dx / dist) * 0.18 * hold
-          tvy += (dx / dist) * 0.95 * hold - (dy / dist) * 0.18 * hold
+          const hold = press * Math.exp(-dist * dist * 15) * resp
+          tvx += (-dy / dist) * 1.2 * hold - (dx / dist) * 0.22 * hold
+          tvy += (dx / dist) * 1.2 * hold - (dy / dist) * 0.22 * hold
         }
 
         if (doubleClick > 0.01) {
-          const implode = doubleClick * Math.exp(-dist * dist * 22) * resp
-          tvx += (-dy / dist) * 0.7 * implode - (dx / dist) * 0.95 * implode
-          tvy += (dx / dist) * 0.7 * implode - (dy / dist) * 0.95 * implode
+          const implode = doubleClick * Math.exp(-dist * dist * 20) * resp
+          tvx += (-dy / dist) * 0.9 * implode - (dx / dist) * 1.2 * implode
+          tvy += (dx / dist) * 0.9 * implode - (dy / dist) * 1.2 * implode
         }
 
         if (click > 0.01) {
-          const ripple = click * Math.exp(-dist * dist * 28) * resp
-          tvx += (dx / dist) * 0.78 * ripple
-          tvy += (dy / dist) * 0.78 * ripple
+          const ripple = click * Math.exp(-dist * dist * 26) * resp
+          tvx += (dx / dist) * 1.0 * ripple
+          tvy += (dy / dist) * 1.0 * ripple
         }
       }
 
@@ -476,9 +476,9 @@ function createGlobalLineField(): SceneDraw {
       const x = dot.x * w
       const y = dot.y * h
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
-      const near = Math.exp(-d * d * 11)
+      const near = Math.exp(-d * d * 9)
       const edge = Math.min(1, Math.max(0, Math.min(dot.x, 1 - dot.x, dot.y, 1 - dot.y) / 0.04))
-      const twinkle = 0.92 + 0.08 * Math.sin(t * 0.42 + dot.phase)
+      const twinkle = 0.9 + 0.1 * Math.sin(t * 0.42 + dot.phase)
       const inBandY = wheelY * Math.exp(-(((y - bandY) / bandSpanY) ** 2))
       const inBandX = wheelX * Math.exp(-(((x - bandX) / bandSpanX) ** 2))
       const band = Math.min(1, inBandY + inBandX)
@@ -487,28 +487,28 @@ function createGlobalLineField(): SceneDraw {
       const dirY = dot.vy / speed
       const sweepLen =
         1 +
-        Math.min(1.1, speed * 2.4) +
-        press * near * 0.26 +
-        doubleClick * near * 0.34 +
-        click * near * 0.2 +
-        swipe * near * 0.16 +
-        band * 0.08
-      const len = Math.max(7, (0.009 + dot.speed * 0.05) * minDim) * Math.min(2.1, sweepLen)
+        Math.min(1.35, speed * 2.8) +
+        press * near * 0.36 +
+        doubleClick * near * 0.46 +
+        click * near * 0.28 +
+        swipe * near * 0.22 +
+        band * 0.12
+      const len = Math.max(8, (0.011 + dot.speed * 0.055) * minDim) * Math.min(2.3, sweepLen)
       const tailX = x - dirX * len
       const tailY = y - dirY * len
       const alpha =
-        (0.125 +
-          near * 0.14 +
-          impulse * 0.05 +
-          press * near * 0.1 +
-          doubleClick * near * 0.1 +
-          click * near * 0.08 +
-          swipe * near * 0.03 +
-          band * 0.05) *
+        (0.155 +
+          near * 0.22 +
+          impulse * 0.07 +
+          press * near * 0.14 +
+          doubleClick * near * 0.15 +
+          click * near * 0.12 +
+          swipe * near * 0.04 +
+          band * 0.07) *
         twinkle *
         edge
-      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.88, alpha).toFixed(3)})`
-      ctx.lineWidth = dot.size * (0.55 + near * 0.45 + press * near * 0.16 + band * 0.14)
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.92, alpha).toFixed(3)})`
+      ctx.lineWidth = dot.size * (0.62 + near * 0.58 + press * near * 0.2 + band * 0.16)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
       ctx.lineTo(x, y)
@@ -517,7 +517,7 @@ function createGlobalLineField(): SceneDraw {
 
     // Wheel scan bands — soft gradients only.
     if (wheelY > 0.02) {
-      const a = smoothstep(0, 0.45, wheelY) * 0.16
+      const a = smoothstep(0, 0.45, wheelY) * 0.2
       const grad = ctx.createLinearGradient(0, bandY - bandSpanY, 0, bandY + bandSpanY)
       grad.addColorStop(0, 'rgba(255,255,255,0)')
       grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
@@ -530,7 +530,7 @@ function createGlobalLineField(): SceneDraw {
       ctx.stroke()
     }
     if (wheelX > 0.02) {
-      const a = smoothstep(0, 0.45, wheelX) * 0.14
+      const a = smoothstep(0, 0.45, wheelX) * 0.17
       const grad = ctx.createLinearGradient(bandX - bandSpanX, 0, bandX + bandSpanX, 0)
       grad.addColorStop(0, 'rgba(255,255,255,0)')
       grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
