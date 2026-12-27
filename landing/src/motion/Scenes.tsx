@@ -325,89 +325,68 @@ function createApertureField(dark: boolean): SceneDraw {
 /* ------------------------------------------------------------------ */
 
 function createGlobalLineField(): SceneDraw {
-  const rand = mulberry32(8851)
-  const layers = [
-    { count: 64, speed: 0.085, len: 0.018, alpha: 0.42, width: 0.95, phase: 0.0 },
-    { count: 88, speed: 0.12, len: 0.014, alpha: 0.3, width: 0.75, phase: 1.7 },
-    { count: 70, speed: 0.165, len: 0.011, alpha: 0.2, width: 0.6, phase: 3.4 },
-  ]
-  const particles = layers.flatMap((layer, li) =>
-    Array.from({ length: layer.count }, () => ({
-      x: rand(),
-      y: rand(),
-      li,
-      phase: rand() * TAU,
-      stretch: 0.72 + rand() * 0.7,
-      bright: 0.65 + rand() * 0.55,
-      bend: rand() * 2 - 1,
-    })),
-  )
-
-  const flow = (x: number, y: number, t: number) => {
-    const a =
-      -0.62 +
-      Math.sin(y * 3.6 + t * 0.3) * 0.72 +
-      Math.cos(x * 4.1 - t * 0.24) * 0.55 +
-      Math.sin((x + y) * 5.4 + t * 0.42) * 0.34
-    return a
-  }
+  const rand = mulberry32(27188)
+  const particles = Array.from({ length: 310 }, () => ({
+    x: rand(),
+    y: rand(),
+    speed: 0.11 + rand() * 0.3,
+    size: 0.5 + rand() * 0.9,
+    phase: rand() * TAU,
+    vx: 0,
+    vy: 1,
+  }))
 
   return (ctx, w, h, t, dt, input) => {
     ctx.clearRect(0, 0, w, h)
     const minDim = Math.min(w, h)
+    const ptr = input.pointer
+    const pnx = ptr.active ? ptr.x / w : 0.5 + Math.sin(t * 0.33) * 0.22
+    const pny = ptr.active ? ptr.y / h : 0.48 + Math.cos(t * 0.27) * 0.16
     const impulse = input.impulse
-    const boost = 1 + impulse * 0.7
-    ctx.lineCap = 'round'
+    const boost = 1 + impulse * 0.9
 
-    if (dt > 0) {
-      for (const p of particles) {
-        const layer = layers[p.li]
-        const angle = flow(p.x, p.y, t)
-        const force = 0.55 + 0.45 * Math.sin(t * 0.55 + p.phase)
-        p.x += Math.cos(angle) * layer.speed * dt * force * boost
-        p.y += Math.sin(angle) * layer.speed * dt * force * boost
-        if (p.x < -0.06) p.x += 1.12
-        if (p.x > 1.06) p.x -= 1.12
-        if (p.y < -0.06) p.y += 1.12
-        if (p.y > 1.06) p.y -= 1.12
+    for (const dot of particles) {
+      const angle =
+        Math.sin(dot.y * 5.2 + t * 0.32) * 1.7 +
+        Math.cos(dot.x * 4.1 - t * 0.25) * 1.35 +
+        Math.sin((dot.x + dot.y) * 6.3 + t * 0.46) * 0.55
+      let vx = Math.cos(angle)
+      let vy = Math.sin(angle)
+      const dx = dot.x - pnx
+      const dy = dot.y - pny
+      const dist = Math.sqrt(dx * dx + dy * dy) + 0.024
+      const pull = 1 / (dist * 4.6 + 1)
+      vx += (-dy / dist) * 1.05 * pull - (dx / dist) * 0.16 * pull
+      vy += (dx / dist) * 1.05 * pull - (dy / dist) * 0.16 * pull
+      const mag = Math.hypot(vx, vy) || 1
+      dot.vx = vx / mag
+      dot.vy = vy / mag
+      if (dt > 0) {
+        dot.x += vx * dot.speed * dt * boost
+        dot.y += vy * dot.speed * dt * boost
+        if (dot.x < -0.04) dot.x += 1.08
+        if (dot.x > 1.04) dot.x -= 1.08
+        if (dot.y < -0.04) dot.y += 1.08
+        if (dot.y > 1.04) dot.y -= 1.08
       }
     }
 
-    for (const p of particles) {
-      const layer = layers[p.li]
-      const angle = flow(p.x, p.y, t)
-      const px = p.x * w
-      const py = p.y * h
-      const dash = Math.max(5, layer.len * minDim * p.stretch)
-      const tailX = px - Math.cos(angle) * dash
-      const tailY = py - Math.sin(angle) * dash
-      const nx = -Math.sin(angle)
-      const ny = Math.cos(angle)
-      const bend = p.bend * dash * (0.22 + 0.12 * Math.sin(t * 0.45 + p.phase))
-      const midX = (px + tailX) * 0.5 + nx * bend
-      const midY = (py + tailY) * 0.5 + ny * bend
-
-      // Brightness ripples travel diagonally across the viewport, like a current of wind.
-      const gust =
-        0.58 +
-        0.42 * Math.sin((p.x * 0.82 + p.y * 1.18) * 4.2 - t * 1.15 + layer.phase)
-      const alpha = Math.min(0.8, layer.alpha * p.bright * gust * (1 + impulse * 0.8))
-      if (alpha < 0.025) continue
-
-      ctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(3)})`
-      ctx.lineWidth = layer.width
+    ctx.lineCap = 'round'
+    for (const dot of particles) {
+      const px = dot.x * w
+      const py = dot.y * h
+      const d = Math.hypot(dot.x - pnx, dot.y - pny)
+      const near = Math.max(0, 1 - d * 2.4)
+      const len = Math.max(5, (0.009 + dot.speed * 0.032) * minDim)
+      const tailX = px - dot.vx * len
+      const tailY = py - dot.vy * len
+      const alpha = 0.06 + near * 0.32 + impulse * 0.12
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.85, alpha).toFixed(3)})`
+      ctx.lineWidth = dot.size * (0.55 + near * 0.8)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
-      ctx.quadraticCurveTo(midX, midY, px, py)
+      ctx.lineTo(px, py)
       ctx.stroke()
-
-      // A tiny head spark emphasizes the direction of travel.
-      if (p.li === 0) {
-        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, alpha * 1.25).toFixed(3)})`
-        ctx.beginPath()
-        ctx.arc(px, py, 0.85, 0, TAU)
-        ctx.fill()
-      }
     }
   }
 }
