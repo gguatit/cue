@@ -326,15 +326,18 @@ function createApertureField(dark: boolean): SceneDraw {
 
 function createGlobalLineField(): SceneDraw {
   const rand = mulberry32(27188)
-  const particles = Array.from({ length: 300 }, () => ({
-    x: rand(),
-    y: rand(),
-    speed: 0.11 + rand() * 0.3,
-    size: 0.5 + rand() * 0.9,
-    phase: rand() * TAU,
-    vx: 0,
-    vy: 1,
-  }))
+  const particles = Array.from({ length: 290 }, () => {
+    const seedAngle = rand() * TAU
+    return {
+      x: rand(),
+      y: rand(),
+      speed: 0.1 + rand() * 0.26,
+      size: 0.5 + rand() * 0.85,
+      phase: rand() * TAU,
+      vx: Math.cos(seedAngle),
+      vy: Math.sin(seedAngle),
+    }
+  })
   let bandYPhase = 0.5
   let bandXPhase = 0.5
 
@@ -351,11 +354,12 @@ function createGlobalLineField(): SceneDraw {
     const click = input.click
     const doubleClick = input.doubleClick
     const vel = input.velocity
-    const swipe = Math.min(1.6, Math.hypot(vel.x, vel.y))
+    const swipe = Math.min(1.4, Math.hypot(vel.x, vel.y))
     const wheel = input.wheel
     const wheelY = Math.min(1, Math.abs(wheel.y))
     const wheelX = Math.min(1, Math.abs(wheel.x))
-    const boost = 1 + impulse * 0.9 + swipe * 0.45 + press * 0.35 + wheelY * 0.25 + wheelX * 0.25
+    const boost =
+      1 + impulse * 0.65 + swipe * 0.22 + press * 0.14 + wheelY * 0.1 + wheelX * 0.1
 
     if (dt > 0) {
       if (Math.abs(wheel.y) > 0.004) {
@@ -367,8 +371,9 @@ function createGlobalLineField(): SceneDraw {
     }
     const bandY = bandYPhase * h
     const bandX = bandXPhase * w
-    const bandSpanY = Math.max(80, h * 0.12)
-    const bandSpanX = Math.max(80, w * 0.12)
+    const bandSpanY = Math.max(90, h * 0.13)
+    const bandSpanX = Math.max(90, w * 0.13)
+    const dirEase = dt > 0 ? 1 - Math.exp(-dt * 4.0) : 0
 
     for (const dot of particles) {
       const angle =
@@ -379,56 +384,57 @@ function createGlobalLineField(): SceneDraw {
       let vy = Math.sin(angle)
       const dx = dot.x - pnx
       const dy = dot.y - pny
-      const dist = Math.sqrt(dx * dx + dy * dy) + 0.024
-      const pull = 1 / (dist * 4.6 + 1)
-      vx += (-dy / dist) * 1.05 * pull - (dx / dist) * 0.16 * pull
-      vy += (dx / dist) * 1.05 * pull - (dy / dist) * 0.16 * pull
+      const dist = Math.sqrt(dx * dx + dy * dy) + 0.018
+      const nearGauss = Math.exp(-dist * dist * 26)
 
-      // Hold trigger: nearby lines tighten into a quiet vortex around the pointer.
+      // Gentle wide vortex around the pointer.
+      vx += (-dy / dist) * 1.05 * nearGauss - (dx / dist) * 0.14 * nearGauss
+      vy += (dx / dist) * 1.05 * nearGauss - (dy / dist) * 0.14 * nearGauss
+
       if (press > 0.01) {
-        const close = 1 / (1 + dist * dist * 190)
-        vx += ((-dy / dist) * 1.7 - (dx / dist) * 0.55) * close * press
-        vy += ((dx / dist) * 1.7 - (dy / dist) * 0.55) * close * press
+        const hold = press * Math.exp(-dist * dist * 18)
+        vx += (-dy / dist) * 1.35 * hold - (dx / dist) * 0.26 * hold
+        vy += (dx / dist) * 1.35 * hold - (dy / dist) * 0.26 * hold
       }
 
-      // Double-click trigger: implode, spin, then release.
       if (doubleClick > 0.01) {
-        const close = 1 / (1 + dist * dist * 130)
-        vx += ((-dy / dist) * 2.6 - (dx / dist) * 1.9) * close * doubleClick
-        vy += ((dx / dist) * 2.6 - (dy / dist) * 1.9) * close * doubleClick
+        const implode = doubleClick * Math.exp(-dist * dist * 24)
+        vx += (-dy / dist) * 1.15 * implode - (dx / dist) * 1.35 * implode
+        vy += (dx / dist) * 1.15 * implode - (dy / dist) * 1.35 * implode
       }
 
-      // Click trigger: short outward shockwave.
       if (click > 0.01) {
-        const close = 1 / (1 + dist * dist * 150)
-        vx += (dx / dist) * 1.9 * close * click
-        vy += (dy / dist) * 1.9 * close * click
+        const ripple = click * Math.exp(-dist * dist * 30)
+        vx += (dx / dist) * 0.95 * ripple
+        vy += (dy / dist) * 0.95 * ripple
       }
 
-      // Fast mouse swipe: nearby lines are carried along the pointer's motion.
       if (swipe > 0.02) {
-        const close = Math.max(0, 1 - dist * 2.6)
-        const wind = swipe * (0.35 + close * 1.2)
+        const wind = swipe * (0.16 + Math.exp(-dist * dist * 14) * 0.62)
         vx += vel.x * wind
         vy += vel.y * wind
       }
 
-      // Wheel trigger: lines stream in the scroll direction.
       if (wheelY > 0.01 || wheelX > 0.01) {
-        vx += wheel.x * 0.9
-        vy += wheel.y * 0.9
+        vx += wheel.x * 0.32
+        vy += wheel.y * 0.32
       }
 
       const mag = Math.hypot(vx, vy) || 1
-      dot.vx = vx / mag
-      dot.vy = vy / mag
+      const tvx = vx / mag
+      const tvy = vy / mag
       if (dt > 0) {
-        dot.x += vx * dot.speed * dt * boost
-        dot.y += vy * dot.speed * dt * boost
-        if (dot.x < -0.04) dot.x += 1.08
-        if (dot.x > 1.04) dot.x -= 1.08
-        if (dot.y < -0.04) dot.y += 1.08
-        if (dot.y > 1.04) dot.y -= 1.08
+        dot.vx += (tvx - dot.vx) * dirEase
+        dot.vy += (tvy - dot.vy) * dirEase
+        const dmag = Math.hypot(dot.vx, dot.vy) || 1
+        dot.vx /= dmag
+        dot.vy /= dmag
+        dot.x += dot.vx * dot.speed * dt * boost
+        dot.y += dot.vy * dot.speed * dt * boost
+        if (dot.x < -0.05) dot.x += 1.1
+        if (dot.x > 1.05) dot.x -= 1.1
+        if (dot.y < -0.05) dot.y += 1.1
+        if (dot.y > 1.05) dot.y -= 1.1
       }
     }
 
@@ -437,36 +443,44 @@ function createGlobalLineField(): SceneDraw {
       const x = dot.x * w
       const y = dot.y * h
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
-      const near = Math.max(0, 1 - d * 2.4)
-      const twinkle = 0.82 + 0.18 * Math.sin(t * 0.42 + dot.phase)
+      const near = Math.exp(-d * d * 15)
+      const edge = Math.min(1, Math.max(0, Math.min(dot.x, 1 - dot.x, dot.y, 1 - dot.y) / 0.055))
+      const twinkle = 0.88 + 0.12 * Math.sin(t * 0.42 + dot.phase)
       const inBandY = wheelY * Math.exp(-(((y - bandY) / bandSpanY) ** 2))
       const inBandX = wheelX * Math.exp(-(((x - bandX) / bandSpanX) ** 2))
       const band = Math.min(1, inBandY + inBandX)
-      const sweepLen = 1 + swipe * near * 2.1 + press * near * 0.55 + doubleClick * near * 0.9 + click * near * 0.5
-      const len = Math.max(7, (0.009 + dot.speed * 0.052) * minDim) * sweepLen
+      const sweepLen =
+        1 +
+        swipe * near * 1.15 +
+        press * near * 0.32 +
+        doubleClick * near * 0.42 +
+        click * near * 0.24 +
+        band * 0.22
+      const len = Math.max(7, (0.009 + dot.speed * 0.05) * minDim) * Math.min(2.2, sweepLen)
       const tailX = x - dot.vx * len
       const tailY = y - dot.vy * len
       const alpha =
         (0.12 +
-          near * 0.27 +
-          impulse * 0.1 +
-          press * near * 0.22 +
-          doubleClick * near * 0.24 +
-          click * near * 0.2 +
-          swipe * near * 0.18 +
-          band * 0.22) *
-        twinkle
-      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.92, alpha).toFixed(3)})`
-      ctx.lineWidth = dot.size * (0.55 + near * 0.8 + press * near * 0.35 + band * 0.25)
+          near * 0.24 +
+          impulse * 0.08 +
+          press * near * 0.14 +
+          doubleClick * near * 0.14 +
+          click * near * 0.11 +
+          swipe * near * 0.1 +
+          band * 0.16) *
+        twinkle *
+        edge
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.88, alpha).toFixed(3)})`
+      ctx.lineWidth = dot.size * (0.55 + near * 0.65 + press * near * 0.2 + band * 0.15)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
       ctx.lineTo(x, y)
       ctx.stroke()
     }
 
-    // Wheel scan bands.
+    // Wheel scan bands — soft gradients only.
     if (wheelY > 0.02) {
-      const a = wheelY * 0.26
+      const a = smoothstep(0, 0.45, wheelY) * 0.16
       const grad = ctx.createLinearGradient(0, bandY - bandSpanY, 0, bandY + bandSpanY)
       grad.addColorStop(0, 'rgba(255,255,255,0)')
       grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
@@ -477,17 +491,9 @@ function createGlobalLineField(): SceneDraw {
       ctx.moveTo(0, bandY)
       ctx.lineTo(w, bandY)
       ctx.stroke()
-      for (let i = 0; i < 9; i++) {
-        const x = ((i / 8) * w + bandY * 0.4) % w
-        ctx.strokeStyle = `rgba(255,255,255,${(wheelY * 0.18).toFixed(3)})`
-        ctx.beginPath()
-        ctx.moveTo(x, bandY - 5)
-        ctx.lineTo(x, bandY + 5)
-        ctx.stroke()
-      }
     }
     if (wheelX > 0.02) {
-      const a = wheelX * 0.22
+      const a = smoothstep(0, 0.45, wheelX) * 0.14
       const grad = ctx.createLinearGradient(bandX - bandSpanX, 0, bandX + bandSpanX, 0)
       grad.addColorStop(0, 'rgba(255,255,255,0)')
       grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
@@ -500,52 +506,58 @@ function createGlobalLineField(): SceneDraw {
       ctx.stroke()
     }
 
-    // Click ripple.
+    // Click ripple — ease in and out with a sine envelope.
     if (click > 0.015) {
-      const radius = 10 + (1 - click) * Math.min(110, minDim * 0.18)
-      ctx.strokeStyle = `rgba(255,255,255,${(click * 0.44).toFixed(3)})`
-      ctx.lineWidth = 1.2
+      const p = clamp01(1 - click)
+      const env = Math.sin(p * Math.PI)
+      const radius = 12 + p * Math.min(96, minDim * 0.15)
+      ctx.lineWidth = 1.1
+      ctx.strokeStyle = `rgba(255,255,255,${(env * 0.32).toFixed(3)})`
       ctx.beginPath()
       ctx.arc(px, py, radius, 0, TAU)
       ctx.stroke()
-      ctx.strokeStyle = `rgba(255,255,255,${(click * 0.22).toFixed(3)})`
+      ctx.strokeStyle = `rgba(255,255,255,${(env * 0.15).toFixed(3)})`
       ctx.beginPath()
-      ctx.arc(px, py, radius * 0.62, 0, TAU)
+      ctx.arc(px, py, radius * 0.66, 0, TAU)
       ctx.stroke()
     }
 
-    // Double-click implosion rings.
+    // Double-click implosion — slow arcs easing in and collapsing gently.
     if (doubleClick > 0.015) {
+      const p = clamp01(1 - doubleClick)
+      const env = Math.sin(p * Math.PI)
+      const baseR = Math.min(132, minDim * 0.2)
       for (let i = 0; i < 3; i++) {
-        const radius = (0.2 + i * 0.28) * Math.min(140, minDim * 0.22) * (0.35 + doubleClick * 0.9)
-        const rot = t * 0.9 + -(1 - doubleClick) * 3.5 + i * 0.8
-        ctx.strokeStyle = `rgba(255,255,255,${(doubleClick * (0.5 - i * 0.12)).toFixed(3)})`
-        ctx.lineWidth = 1.15
+        const radius = baseR * (1 - p * 0.55) * (1 - i * 0.2)
+        const rot = t * 0.28 - p * 1.4 + i * 0.9
+        ctx.strokeStyle = `rgba(255,255,255,${(env * (0.3 - i * 0.07)).toFixed(3)})`
+        ctx.lineWidth = 1.05
         ctx.beginPath()
-        ctx.arc(px, py, radius, rot, rot + 1.9 + i * 0.25)
+        ctx.arc(px, py, radius, rot, rot + 1.75 + i * 0.18)
         ctx.stroke()
         ctx.beginPath()
-        ctx.arc(px, py, radius, rot + Math.PI, rot + Math.PI + 1.9 + i * 0.25)
+        ctx.arc(px, py, radius, rot + Math.PI, rot + Math.PI + 1.75 + i * 0.18)
         ctx.stroke()
       }
     }
 
-    // Press-and-hold orbit arcs.
+    // Press-and-hold vortex arcs.
     if (press > 0.02) {
+      const hold = smoothstep(0, 0.5, press)
       for (let i = 0; i < 3; i++) {
-        const radius = (28 + i * 16) * (0.75 + press * 0.35)
-        const rot = t * (0.65 + i * 0.22) + i * 1.7
-        ctx.strokeStyle = `rgba(255,255,255,${(press * (0.34 - i * 0.07)).toFixed(3)})`
-        ctx.lineWidth = 1.1
-        ctx.setLineDash([4, 8])
+        const radius = 30 + i * 15
+        const rot = t * (0.42 + i * 0.15) + i * 1.7
+        ctx.strokeStyle = `rgba(255,255,255,${(hold * (0.25 - i * 0.055)).toFixed(3)})`
+        ctx.lineWidth = 1
+        ctx.setLineDash([3, 9])
         ctx.beginPath()
-        ctx.arc(px, py, radius, rot, rot + Math.PI * 1.15)
+        ctx.arc(px, py, radius, rot, rot + Math.PI * 1.1)
         ctx.stroke()
         ctx.setLineDash([])
       }
-      ctx.fillStyle = `rgba(255,255,255,${(press * 0.5).toFixed(3)})`
+      ctx.fillStyle = `rgba(255,255,255,${(hold * 0.42).toFixed(3)})`
       ctx.beginPath()
-      ctx.arc(px, py, 2.2 + press * 1.2, 0, TAU)
+      ctx.arc(px, py, 1.8 + hold * 0.8, 0, TAU)
       ctx.fill()
     }
   }

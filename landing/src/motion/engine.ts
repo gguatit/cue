@@ -188,11 +188,11 @@ export function useSceneCanvas(
       if (!document.hidden && (continuous || visible)) {
         const dt = Math.min(0.045, Math.max(0, (now - last) / 1000))
         last = now
-        const ease = 1 - Math.exp(-dt * 6.4)
+        const ease = 1 - Math.exp(-dt * 5.4)
         pointer.x += (target.x - pointer.x) * ease
         pointer.y += (target.y - pointer.y) * ease
         pointer.active = target.active
-        const easeV = 1 - Math.exp(-dt * 9)
+        const easeV = 1 - Math.exp(-dt * 6.5)
         motion.velocity.x += (rawVelocity.x - motion.velocity.x) * easeV
         motion.velocity.y += (rawVelocity.y - motion.velocity.y) * easeV
         const velDecay = Math.exp(-dt * 10)
@@ -202,15 +202,15 @@ export function useSceneCanvas(
         if (Math.abs(motion.velocity.y) < 0.001) motion.velocity.y = 0
 
         const holdTarget = pointerDown && now - pointerDownAt > 260 ? 1 : 0
-        const pressEase = 1 - Math.exp(-dt * (holdTarget ? 9 : 4.5))
+        const pressEase = 1 - Math.exp(-dt * (holdTarget ? 5.5 : 3.2))
         motion.press += (holdTarget - motion.press) * pressEase
         if (motion.press < 0.004) motion.press = 0
 
-        const decay = Math.exp(-dt * 2.4)
+        const decay = Math.exp(-dt * 2.2)
         motion.impulse *= decay
-        motion.click *= Math.exp(-dt * 4.2)
-        motion.doubleClick *= Math.exp(-dt * 2.1)
-        const wheelDecay = Math.exp(-dt * 3.4)
+        motion.click *= Math.exp(-dt * 3.2)
+        motion.doubleClick *= Math.exp(-dt * 1.7)
+        const wheelDecay = Math.exp(-dt * 2.8)
         motion.wheel.x *= wheelDecay
         motion.wheel.y *= wheelDecay
         if (motion.impulse < 0.004) motion.impulse = 0
