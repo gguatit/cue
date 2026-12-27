@@ -31,7 +31,7 @@ impl MouseButton {
             "left" => Ok(Self::Left),
             "right" => Ok(Self::Right),
             "middle" => Ok(Self::Middle),
-            _ => Err("shortcut".into()),
+            _ => Err("shortcut_mouse_button".into()),
         }
     }
 
@@ -297,17 +297,17 @@ impl ShortcutSpec {
                 "super" | "meta" | "win" => mods |= MOD_SUPER,
                 other => {
                     if key.is_some() {
-                        return Err("shortcut".into());
+                        return Err("shortcut_invalid".into());
                     }
                     key = Some(parse_key(other)?);
                 }
             }
         }
         if key.is_none() && mods.count_ones() < 2 {
-            return Err("shortcut".into());
+            return Err("shortcut_invalid".into());
         }
         if key.is_some() && mods == 0 {
-            return Err("shortcut".into());
+            return Err("shortcut_invalid".into());
         }
         Ok(ShortcutSpec { mods, key })
     }
@@ -325,7 +325,7 @@ fn parse_key(s: &str) -> Result<u32, String> {
             return Ok(0x70 + n - 1);
         }
     }
-    Err("shortcut".into())
+    Err("shortcut_invalid".into())
 }
 
 fn conflicts(answer: ShortcutSpec, click: bool, panic: ShortcutSpec) -> bool {
@@ -534,30 +534,35 @@ pub fn set_spec(accel: &str, click: bool, button: &str) -> Result<(), String> {
     let spec = ShortcutSpec::parse(accel)?;
     let button = MouseButton::parse(button)?;
     if click && spec.key.is_some() {
-        return Err("shortcut".into());
+        return Err("shortcut_click_key".into());
     }
-    let ctx = CTX.get().ok_or("shortcut")?;
-    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut_unavailable")?;
     if let Ok(panic) = ctx.panic.lock() {
         if let Some(panic) = *panic {
             if pair_conflicts(spec, click, panic) {
-                return Err("shortcut".into());
+                return Err("shortcut_conflict_panic".into());
             }
         }
     }
-    for slot in [&ctx.last_show, &ctx.last_copy] {
-        if let Ok(last) = slot.lock() {
-            if let Some(last) = *last {
-                if pair_conflicts(spec, click, last) {
-                    return Err("shortcut".into());
-                }
+    if let Ok(last) = ctx.last_show.lock() {
+        if let Some(last) = *last {
+            if pair_conflicts(spec, click, last) {
+                return Err("shortcut_conflict_last_show".into());
+            }
+        }
+    }
+    if let Ok(last) = ctx.last_copy.lock() {
+        if let Some(last) = *last {
+            if pair_conflicts(spec, click, last) {
+                return Err("shortcut_conflict_last_copy".into());
             }
         }
     }
     if click && !ctx.mouse_hook_installed.load(Ordering::Relaxed) {
-        return Err("shortcut".into());
+        return Err("shortcut_mouse_hook".into());
     }
-    let mut g = ctx.spec.lock().map_err(|_| "shortcut")?;
+    let mut g = ctx.spec.lock().map_err(|_| "shortcut_unavailable")?;
     *g = Some(spec);
     PREWARM_LATCH.store(false, Ordering::Relaxed);
     reset_gesture(ctx);
@@ -574,13 +579,13 @@ pub fn set_spec(accel: &str, click: bool, button: &str) -> Result<(), String> {
 }
 
 pub fn set_prewarm(enabled: bool) -> Result<(), String> {
-    let ctx = CTX.get().ok_or("shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
     ctx.prewarm_enabled.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 
 pub fn set_predictive(enabled: bool) -> Result<(), String> {
-    let ctx = CTX.get().ok_or("shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
     ctx.predictive.store(enabled, Ordering::Relaxed);
     if enabled {
         ctx.last_precapture_ms.store(0, Ordering::Relaxed);
@@ -589,14 +594,14 @@ pub fn set_predictive(enabled: bool) -> Result<(), String> {
 }
 
 pub fn set_mouse_trigger(config: MouseTriggerConfig) -> Result<(), String> {
-    let ctx = CTX.get().ok_or("shortcut")?;
-    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut_unavailable")?;
     if config.mode != MouseTriggerMode::Off
         && !ctx.mouse_hook_installed.load(Ordering::Relaxed)
     {
-        return Err("gesture".into());
+        return Err("shortcut_mouse_hook".into());
     }
-    let mut runtime = ctx.mouse.lock().map_err(|_| "shortcut")?;
+    let mut runtime = ctx.mouse.lock().map_err(|_| "shortcut_unavailable")?;
     runtime.config = config;
     runtime.detector.reset();
     Ok(())
@@ -617,16 +622,16 @@ fn reset_gesture(ctx: &HookCtx) {
 
 pub fn set_free(enabled: bool, button: &str) -> Result<(), String> {
     let button = MouseButton::parse(button)?;
-    let ctx = CTX.get().ok_or("shortcut")?;
-    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut_unavailable")?;
     if enabled {
         let spec = ctx
             .spec
             .lock()
-            .map_err(|_| "shortcut")?
+            .map_err(|_| "shortcut_unavailable")?
             .as_ref()
             .copied()
-            .ok_or("shortcut")?;
+            .ok_or("shortcut_answer_missing")?;
         let answer_button = MouseButton::from_code(ctx.answer_button.load(Ordering::Relaxed))
             .unwrap_or(MouseButton::Left);
         if !can_enable_free(
@@ -635,10 +640,10 @@ pub fn set_free(enabled: bool, button: &str) -> Result<(), String> {
             answer_button,
             button,
         ) {
-            return Err("shortcut".into());
+            return Err("shortcut_free".into());
         }
         if !ctx.mouse_hook_installed.load(Ordering::Relaxed) {
-            return Err("shortcut".into());
+            return Err("shortcut_mouse_hook".into());
         }
     }
     ctx.free_enabled.store(enabled, Ordering::Relaxed);
@@ -648,25 +653,30 @@ pub fn set_free(enabled: bool, button: &str) -> Result<(), String> {
 
 pub fn set_panic_spec(accel: &str) -> Result<(), String> {
     let spec = ShortcutSpec::parse(accel)?;
-    let ctx = CTX.get().ok_or("shortcut")?;
-    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut_unavailable")?;
     if let Ok(answer) = ctx.spec.lock() {
         if let Some(answer) = *answer {
             if pair_conflicts(answer, ctx.answer_click.load(Ordering::Relaxed), spec) {
-                return Err("shortcut".into());
+                return Err("shortcut_conflict_answer".into());
             }
         }
     }
-    for slot in [&ctx.last_show, &ctx.last_copy] {
-        if let Ok(last) = slot.lock() {
-            if let Some(last) = *last {
-                if pair_conflicts(spec, false, last) {
-                    return Err("shortcut".into());
-                }
+    if let Ok(last) = ctx.last_show.lock() {
+        if let Some(last) = *last {
+            if pair_conflicts(spec, false, last) {
+                return Err("shortcut_conflict_last_show".into());
             }
         }
     }
-    let mut g = ctx.panic.lock().map_err(|_| "shortcut")?;
+    if let Ok(last) = ctx.last_copy.lock() {
+        if let Some(last) = *last {
+            if pair_conflicts(spec, false, last) {
+                return Err("shortcut_conflict_last_copy".into());
+            }
+        }
+    }
+    let mut g = ctx.panic.lock().map_err(|_| "shortcut_unavailable")?;
     *g = Some(spec);
     Ok(())
 }
@@ -677,7 +687,7 @@ fn parse_last(accel: &str) -> Result<Option<ShortcutSpec>, String> {
     }
     let spec = ShortcutSpec::parse(accel)?;
     if spec.key.is_none() {
-        return Err("shortcut".into());
+        return Err("shortcut_last_needs_key".into());
     }
     Ok(Some(spec))
 }
@@ -685,14 +695,14 @@ fn parse_last(accel: &str) -> Result<Option<ShortcutSpec>, String> {
 pub fn set_last_shortcuts(show_accel: &str, copy_accel: &str) -> Result<(), String> {
     let show = parse_last(show_accel)?;
     let copy = parse_last(copy_accel)?;
-    let ctx = CTX.get().ok_or("shortcut")?;
-    let _settings = ctx.settings.lock().map_err(|_| "shortcut")?;
+    let ctx = CTX.get().ok_or("shortcut_unavailable")?;
+    let _settings = ctx.settings.lock().map_err(|_| "shortcut_unavailable")?;
     if let Ok(answer) = ctx.spec.lock() {
         if let Some(answer) = *answer {
             let click = ctx.answer_click.load(Ordering::Relaxed);
             for candidate in [show, copy].into_iter().flatten() {
                 if pair_conflicts(answer, click, candidate) {
-                    return Err("shortcut".into());
+                    return Err("shortcut_conflict_answer".into());
                 }
             }
         }
@@ -701,18 +711,18 @@ pub fn set_last_shortcuts(show_accel: &str, copy_accel: &str) -> Result<(), Stri
         if let Some(panic) = *panic {
             for candidate in [show, copy].into_iter().flatten() {
                 if pair_conflicts(panic, false, candidate) {
-                    return Err("shortcut".into());
+                    return Err("shortcut_conflict_panic".into());
                 }
             }
         }
     }
     if let (Some(show_spec), Some(copy_spec)) = (show, copy) {
         if pair_conflicts(show_spec, false, copy_spec) {
-            return Err("shortcut".into());
+            return Err("shortcut_last_conflict".into());
         }
     }
-    *ctx.last_show.lock().map_err(|_| "shortcut")? = show;
-    *ctx.last_copy.lock().map_err(|_| "shortcut")? = copy;
+    *ctx.last_show.lock().map_err(|_| "shortcut_unavailable")? = show;
+    *ctx.last_copy.lock().map_err(|_| "shortcut_unavailable")? = copy;
     LAST_SHOW_MODS_LATCH.store(false, Ordering::Relaxed);
     LAST_SHOW_KEY_LATCH.store(false, Ordering::Relaxed);
     LAST_COPY_MODS_LATCH.store(false, Ordering::Relaxed);
@@ -743,19 +753,29 @@ pub fn set_recording(recording: bool) {
     }
 }
 
-pub fn installed() -> bool {
-    CTX.get().map_or(false, |c| {
-        let mouse_trigger = c
-            .mouse
-            .lock()
-            .map_or(false, |runtime| runtime.config.mode != MouseTriggerMode::Off);
-        let needs_mouse = c.answer_click.load(Ordering::Relaxed)
-            || c.free_enabled.load(Ordering::Relaxed)
-            || mouse_trigger;
-        c.hook_installed.load(Ordering::Relaxed)
-            && (!needs_mouse || c.mouse_hook_installed.load(Ordering::Relaxed))
-    })
+pub fn installed_error() -> Option<&'static str> {
+    let Some(c) = CTX.get() else {
+        return Some("shortcut_unavailable");
+    };
+    let Ok(runtime) = c.mouse.lock() else {
+        return Some("shortcut_unavailable");
+    };
+    let mouse_trigger = runtime.config.mode != MouseTriggerMode::Off;
+    let needs_mouse = c.answer_click.load(Ordering::Relaxed)
+        || c.free_enabled.load(Ordering::Relaxed)
+        || mouse_trigger;
+    if !c.hook_installed.load(Ordering::Relaxed) || c.keyboard_hook.load(Ordering::Relaxed) == 0 {
+        return Some("shortcut_keyboard_hook");
+    }
+    if needs_mouse
+        && (!c.mouse_hook_installed.load(Ordering::Relaxed)
+            || c.mouse_hook.load(Ordering::Relaxed) == 0)
+    {
+        return Some("shortcut_mouse_hook");
+    }
+    None
 }
+
 
 /// Snapshot for the exam check. It only reads hook state, so it is safe from a
 /// command thread; actual hook installation stays on the main message loop.
@@ -1190,17 +1210,36 @@ mod tests {
 
     #[test]
     fn reject_single_modifier() {
-        assert!(ShortcutSpec::parse("Control").is_err());
+        assert_eq!(
+            ShortcutSpec::parse("Control").unwrap_err(),
+            "shortcut_invalid"
+        );
     }
 
     #[test]
     fn reject_no_modifier() {
-        assert!(ShortcutSpec::parse("A").is_err());
+        assert_eq!(ShortcutSpec::parse("A").unwrap_err(), "shortcut_invalid");
     }
 
     #[test]
     fn reject_unknown_key() {
-        assert!(ShortcutSpec::parse("Control+Hype").is_err());
+        assert_eq!(
+            ShortcutSpec::parse("Control+Hype").unwrap_err(),
+            "shortcut_invalid"
+        );
+        assert_eq!(
+            ShortcutSpec::parse("Control+Alt+A+B").unwrap_err(),
+            "shortcut_invalid"
+        );
+    }
+
+    #[test]
+    fn last_shortcut_errors_are_specific() {
+        assert_eq!(parse_last("").unwrap(), None);
+        assert_eq!(
+            parse_last("Control+Alt").unwrap_err(),
+            "shortcut_last_needs_key"
+        );
     }
 
     #[test]
@@ -1257,7 +1296,10 @@ mod tests {
         assert_eq!(MouseButton::parse("left"), Ok(MouseButton::Left));
         assert_eq!(MouseButton::parse("right"), Ok(MouseButton::Right));
         assert_eq!(MouseButton::parse("middle"), Ok(MouseButton::Middle));
-        assert!(MouseButton::parse("x").is_err());
+        assert_eq!(
+            MouseButton::parse("x").unwrap_err(),
+            "shortcut_mouse_button"
+        );
     }
 
     #[test]

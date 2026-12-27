@@ -35,6 +35,9 @@ function wantsOverlayPrewarm(s: ReturnType<typeof useSettings.getState>): boolea
   return s.display.overlay || s.display.flash || s.provider.answerType === 'text' || s.free.enabled
 }
 
+const errorCode = (error: unknown, fallback: string) =>
+  typeof error === 'string' && error ? error : fallback
+
 export async function runStartup(): Promise<void> {
   if (!isTauri()) return
   // Listeners first: a later settings failure must not leave the hotkey dead.
@@ -92,32 +95,35 @@ export async function runStartup(): Promise<void> {
     }
   })()
   // Shortcut registration stays ordered: each call validates against the others.
-  await setShortcut(s.shortcut.accelerator, s.shortcut.click, s.shortcut.button).catch(() =>
-    useAnswer.getState().logError('shortcut'),
+  await setShortcut(s.shortcut.accelerator, s.shortcut.click, s.shortcut.button).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
   )
-  await setFreeShortcut(s.free.enabled, s.free.button).catch(() =>
-    useAnswer.getState().logError('shortcut'),
+  await setFreeShortcut(s.free.enabled, s.free.button).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
   )
-  await setMouseTrigger(s.mouse).catch(() => useAnswer.getState().logError('gesture'))
+  await setMouseTrigger(s.mouse).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'gesture')),
+  )
   await setPredictive(
     s.experimental.enabled && s.experimental.predictive,
     s.privacy.crop,
-  ).catch(() => useAnswer.getState().logError('gesture'))
-  await setCueAir(s.experimental.enabled && s.experimental.cueAir).catch(() =>
-    useAnswer.getState().logError('air'),
+  ).catch((error) => useAnswer.getState().logError(errorCode(error, 'gesture')))
+  await setCueAir(s.experimental.enabled && s.experimental.cueAir).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'air')),
   )
-  await setOverlayPrewarm(wantsOverlayPrewarm(s)).catch(() =>
-    useAnswer.getState().logError('shortcut'),
+  await setOverlayPrewarm(wantsOverlayPrewarm(s)).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
   )
-  await setPanicShortcut(s.panic.accelerator).catch(() =>
-    useAnswer.getState().logError('shortcut'),
+  await setPanicShortcut(s.panic.accelerator).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
   )
-  await setLastShortcuts(s.last.show.accelerator, s.last.copy.accelerator).catch(() =>
-    useAnswer.getState().logError('shortcut'),
+  await setLastShortcuts(s.last.show.accelerator, s.last.copy.accelerator).catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
   )
   await peripheral
-  const installed = await shortcutInstalled().catch(() => true)
-  if (!installed) await useAnswer.getState().logError('shortcut')
+  await shortcutInstalled().catch((error) =>
+    useAnswer.getState().logError(errorCode(error, 'shortcut')),
+  )
   if (await takeRepairPending().catch(() => false)) {
     await repairProtection().catch(() => useAnswer.getState().logError('guard'))
   }

@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   setPanicShortcut: vi.fn(async () => {}),
   setLastShortcuts: vi.fn(async () => {}),
   hideMain: vi.fn(async () => {}),
-  shortcutInstalled: vi.fn(async () => true),
+  shortcutInstalled: vi.fn(async () => {}),
   takeRepairPending: vi.fn(async () => false),
   repairProtection: vi.fn(async () => {}),
   setTrayMenuLabels: vi.fn(async () => {}),
@@ -74,17 +74,17 @@ beforeEach(() => {
 })
 
 describe('runStartup shortcut check', () => {
-  it('logs "shortcut" when the hook did not install', async () => {
-    mocks.shortcutInstalled.mockResolvedValue(false)
+  it('logs the exact hook error when the hook did not install', async () => {
+    mocks.shortcutInstalled.mockRejectedValue('shortcut_keyboard_hook')
     await runStartup()
-    expect(useAnswer.getState().log[0].code).toBe('shortcut')
+    expect(useAnswer.getState().log[0].code).toBe('shortcut_keyboard_hook')
     expect(mocks.setTrayError).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(3000)
     expect(mocks.setTrayIdle).toHaveBeenCalledTimes(2)
   })
 
   it('does not log when the hook installed', async () => {
-    mocks.shortcutInstalled.mockResolvedValue(true)
+    mocks.shortcutInstalled.mockResolvedValue(undefined)
     await runStartup()
     expect(useAnswer.getState().log).toEqual([])
     expect(mocks.setTrayError).not.toHaveBeenCalled()
@@ -95,17 +95,17 @@ describe('runStartup shortcut check', () => {
     expect(mocks.setOverlayPrewarm).toHaveBeenCalledWith(false)
   })
 
-  it('treats a rejected check as unknown', async () => {
-    mocks.shortcutInstalled.mockRejectedValue('network')
+  it('logs a rejected hook check code', async () => {
+    mocks.shortcutInstalled.mockRejectedValue('shortcut_unavailable')
     await runStartup()
-    expect(useAnswer.getState().log).toEqual([])
+    expect(useAnswer.getState().log[0].code).toBe('shortcut_unavailable')
   })
 
   it('logs but leaves the tray alone when tray display is off', async () => {
     useSettings.setState({ display: { tray: false, overlay: true, flash: false, led: false, brightness: false, flashMs: 800, badgeMs: 8000, textMs: 12000, textPosition: 'bottom-right' } })
-    mocks.shortcutInstalled.mockResolvedValue(false)
+    mocks.shortcutInstalled.mockRejectedValue('shortcut_keyboard_hook')
     await runStartup()
-    expect(useAnswer.getState().log[0].code).toBe('shortcut')
+    expect(useAnswer.getState().log[0].code).toBe('shortcut_keyboard_hook')
     expect(mocks.setTrayError).not.toHaveBeenCalled()
   })
 

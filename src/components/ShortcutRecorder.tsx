@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useT } from '../i18n'
+import { errorMessage, useT } from '../i18n'
 import {
   buildAccel,
   commitsOnBlur,
@@ -21,6 +21,8 @@ import { useSettings } from '../stores/settings'
 import { Button } from './ui'
 
 const pretty = (m: string) => (m === 'Super' ? 'Win' : m === 'Control' ? 'Ctrl' : m)
+const registerError = (error: unknown) =>
+  errorMessage(typeof error === 'string' && error ? error : 'shortcut')
 let activeRecorder: symbol | null = null
 
 export default function ShortcutRecorder({
@@ -93,9 +95,10 @@ export default function ShortcutRecorder({
         try {
           await setLastShortcuts(show, copy)
           current.setLastShortcut(kind === 'lastShow' ? 'show' : 'copy', built.accelerator, built.display)
+          setError('')
           return true
-        } catch {
-          setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
+        } catch (error) {
+          setError(registerError(error))
           return false
         }
       }
@@ -140,9 +143,10 @@ export default function ShortcutRecorder({
         }
         if (panic) current.setPanicShortcut(built.accelerator, built.display)
         else current.setShortcut(built.accelerator, built.display)
+        setError('')
         return true
-      } catch {
-        setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
+      } catch (error) {
+        setError(registerError(error))
         return false
       }
     }
@@ -206,8 +210,8 @@ export default function ShortcutRecorder({
       await setLastShortcuts(show, copy)
       current.setLastShortcut(kind === 'lastShow' ? 'show' : 'copy', '', '')
       setError('')
-    } catch {
-      setError(t('Could not register the shortcut', '단축키를 등록할 수 없습니다'))
+    } catch (error) {
+      setError(registerError(error))
     }
   }
 

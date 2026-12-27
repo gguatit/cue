@@ -1747,8 +1747,11 @@ pub fn set_shortcut_recording(recording: bool) {
 }
 
 #[tauri::command]
-pub fn shortcut_installed() -> bool {
-    crate::shortcut::installed()
+pub fn shortcut_installed() -> Result<(), String> {
+    match crate::shortcut::installed_error() {
+        Some(code) => Err(code.to_string()),
+        None => Ok(()),
+    }
 }
 
 const ALLOWED_LINKS: [&str; 4] = [
@@ -1818,7 +1821,7 @@ pub fn runtime_status(state: State<'_, AppState>) -> RuntimeStatus {
 #[tauri::command]
 pub fn refresh_input(app: tauri::AppHandle) -> Result<(), String> {
     app.run_on_main_thread(crate::shortcut::refresh_hooks)
-        .map_err(|_| "shortcut".to_string())
+        .map_err(|_| "shortcut_unavailable".to_string())
 }
 
 #[derive(serde::Serialize)]

@@ -4,7 +4,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { Presence } from '../../components/Presence'
 import { exit, fade, layoutSpring } from '../../lib/motion'
 import { Button, Group, GroupHeader, Input, Row, SegmentedControl, Select, Toggle } from '../../components/ui'
-import { useT } from '../../i18n'
+import { errorMessage, useT } from '../../i18n'
 import {
   addProfile,
   buildExportPayload,
@@ -104,8 +104,8 @@ export default function AppTab() {
     const attempt = async (run: () => Promise<unknown>, code: string) => {
       try {
         await run()
-      } catch {
-        failures.add(code)
+      } catch (error) {
+        failures.add(typeof error === 'string' && error ? error : code)
       }
     }
     // Persist the intent first so a failed registration cannot leave the app
@@ -502,11 +502,17 @@ export default function AppTab() {
           <p className="text-ink-3">{t('None', '없음')}</p>
         ) : (
           <ul className="space-y-1 select-text">
-            {log.map((e, i) => (
-              <li key={`${e.ts}-${i}`} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs text-ink-2">
-                {new Date(e.ts).toLocaleTimeString()} · <span className="font-mono">{e.code}</span>
-              </li>
-            ))}
+            {log.map((e, i) => {
+              const message = errorMessage(e.code)
+              return (
+                <li key={`${e.ts}-${i}`} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs text-ink-2">
+                  {new Date(e.ts).toLocaleTimeString()} · <span>{message}</span>
+                  {message !== e.code && (
+                    <span className="ml-1 font-mono text-ink-3">({e.code})</span>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </Group>

@@ -96,7 +96,7 @@ export const setPanicShortcut = (accelerator: string) =>
 export const setLastShortcuts = (showAccel: string, copyAccel: string) =>
   invoke<void>('set_last_shortcuts', { showAccel, copyAccel })
 export const setShortcutRecording = (recording: boolean) => invoke<void>('set_shortcut_recording', { recording })
-export const shortcutInstalled = () => invoke<boolean>('shortcut_installed')
+export const shortcutInstalled = () => invoke<void>('shortcut_installed')
 export const trayIconShown = () => invoke<boolean>('tray_icon_shown')
 export const setHideFromTaskbar = (hidden: boolean) => invoke<void>('set_hide_from_taskbar', { hidden })
 export const setContentProtection = (enabled: boolean) => invoke<void>('set_content_protection', { enabled })

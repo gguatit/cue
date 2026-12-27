@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import ShortcutRecorder from '../../components/ShortcutRecorder'
 import MouseTriggerCard from '../../components/MouseTriggerCard'
 import { Button, Group, GroupHeader, Select, Toggle } from '../../components/ui'
-import { useT } from '../../i18n'
+import { errorMessage, useT } from '../../i18n'
 import { isModifierOnly, shortcutConflicts, type MouseButton } from '../../lib/shortcutKeys'
 import { setFreeShortcut, setShortcut } from '../../lib/tauri'
 import { useAnswer } from '../../stores/answer'
@@ -33,6 +33,14 @@ export default function InputTab() {
   const panic = useSettings((s) => s.panic)
   const setShortcutClick = useSettings((s) => s.setShortcutClick)
   const setShortcutButton = useSettings((s) => s.setShortcutButton)
+  const [answerError, setAnswerError] = useState('')
+  const [freeError, setFreeError] = useState('')
+
+  const reportError = (error: unknown, setError: (message: string) => void) => {
+    const code = typeof error === 'string' && error ? error : 'shortcut'
+    setError(errorMessage(code))
+    void useAnswer.getState().logError(code)
+  }
 
   const toggleClick = async (next: boolean) => {
     try {
@@ -42,8 +50,9 @@ export default function InputTab() {
         setFree({ enabled: false })
       }
       setShortcutClick(next)
-    } catch {
-      void useAnswer.getState().logError('shortcut')
+      setAnswerError('')
+    } catch (error) {
+      reportError(error, setAnswerError)
     }
   }
 
@@ -61,8 +70,9 @@ export default function InputTab() {
       }
       setShortcutButton(next)
       if (nextFree !== free.button) setFree({ button: nextFree })
-    } catch {
-      void useAnswer.getState().logError('shortcut')
+      setAnswerError('')
+    } catch (error) {
+      reportError(error, setAnswerError)
     }
   }
 
@@ -76,8 +86,9 @@ export default function InputTab() {
     try {
       await setFreeShortcut(next, nextButton)
       setFree({ enabled: next, button: nextButton })
-    } catch {
-      void useAnswer.getState().logError('shortcut')
+      setFreeError('')
+    } catch (error) {
+      reportError(error, setFreeError)
     }
   }
 
@@ -86,8 +97,9 @@ export default function InputTab() {
     try {
       await setFreeShortcut(free.enabled, next)
       setFree({ button: next })
-    } catch {
-      void useAnswer.getState().logError('shortcut')
+      setFreeError('')
+    } catch (error) {
+      reportError(error, setFreeError)
     }
   }
 
@@ -96,6 +108,11 @@ export default function InputTab() {
       <SettingsGroup title={t('Answer shortcut', '답변 단축키')}>
         <div>
           <ShortcutRecorder />
+          {answerError && (
+            <p className="mt-2 text-sm text-danger" role="alert">
+              {answerError}
+            </p>
+          )}
           <div className="mt-3 space-y-2 border-t border-separator pt-3">
             <Toggle
               checked={shortcut.click}
@@ -203,6 +220,11 @@ export default function InputTab() {
                   )
             }
           />
+          {freeError && (
+            <p className="mt-2 text-sm text-danger" role="alert">
+              {freeError}
+            </p>
+          )}
         </div>
         {free.enabled && (
           <>
