@@ -336,6 +336,8 @@ function createGlobalLineField(): SceneDraw {
       phase: rand() * TAU,
       vx: Math.cos(seedAngle),
       vy: Math.sin(seedAngle),
+      ambient: rand() < 0.45,
+      response: 0.45 + rand() * 0.55,
     }
   })
   let bandYPhase = 0.5
@@ -361,7 +363,7 @@ function createGlobalLineField(): SceneDraw {
     const wheelY = Math.min(1, Math.abs(wheel.y))
     const wheelX = Math.min(1, Math.abs(wheel.x))
     const boost =
-      1 + impulse * 0.65 + swipe * 0.22 + press * 0.14 + wheelY * 0.1 + wheelX * 0.1
+      1 + impulse * 0.55 + swipe * 0.05 + press * 0.12 + wheelY * 0.025 + wheelX * 0.025
 
     if (dt > 0) {
       const follow = 1 - Math.exp(-dt * 2.6)
@@ -391,55 +393,40 @@ function createGlobalLineField(): SceneDraw {
       const dy = dot.y - pny
       const dist = Math.sqrt(dx * dx + dy * dy) + 0.018
       const nearGauss = Math.exp(-dist * dist * 10)
+      const resp = dot.ambient ? 0 : dot.response
 
-      // A wide, trailing current follows the pointer with soft lag.
-      const ldx = dot.x - lagX
-      const ldy = dot.y - lagY
-      const lagDist = Math.sqrt(ldx * ldx + ldy * ldy) + 0.02
-      const followField = Math.exp(-lagDist * lagDist * 7.5)
-      vx +=
-        (-ldy / lagDist) * 0.86 * followField -
-        (ldx / lagDist) * 0.2 * followField -
-        (dx / dist) * 0.11 * nearGauss
-      vy +=
-        (ldx / lagDist) * 0.86 * followField -
-        (ldy / lagDist) * 0.2 * followField -
-        (dy / dist) * 0.11 * nearGauss
+      if (resp > 0) {
+        // A wide, trailing current follows the pointer with soft lag.
+        const ldx = dot.x - lagX
+        const ldy = dot.y - lagY
+        const lagDist = Math.sqrt(ldx * ldx + ldy * ldy) + 0.02
+        const followField = Math.exp(-lagDist * lagDist * 8.5) * resp
+        vx +=
+          (-ldy / lagDist) * 0.56 * followField -
+          (ldx / lagDist) * 0.09 * followField -
+          (dx / dist) * 0.08 * nearGauss * resp
+        vy +=
+          (ldx / lagDist) * 0.56 * followField -
+          (ldy / lagDist) * 0.09 * followField -
+          (dy / dist) * 0.08 * nearGauss * resp
 
-      // Pointer motion leaves a gentle wake instead of pulling lines sharply.
-      if (swipe > 0.01) {
-        const wake = Math.exp(-dist * dist * 9) * 0.58
-        vx += vel.x * wake
-        vy += vel.y * wake
-      }
+        if (press > 0.01) {
+          const hold = press * Math.exp(-dist * dist * 18) * resp
+          vx += (-dy / dist) * 1.15 * hold - (dx / dist) * 0.22 * hold
+          vy += (dx / dist) * 1.15 * hold - (dy / dist) * 0.22 * hold
+        }
 
-      if (press > 0.01) {
-        const hold = press * Math.exp(-dist * dist * 18)
-        vx += (-dy / dist) * 1.35 * hold - (dx / dist) * 0.26 * hold
-        vy += (dx / dist) * 1.35 * hold - (dy / dist) * 0.26 * hold
-      }
+        if (doubleClick > 0.01) {
+          const implode = doubleClick * Math.exp(-dist * dist * 24) * resp
+          vx += (-dy / dist) * 1.0 * implode - (dx / dist) * 1.15 * implode
+          vy += (dx / dist) * 1.0 * implode - (dy / dist) * 1.15 * implode
+        }
 
-      if (doubleClick > 0.01) {
-        const implode = doubleClick * Math.exp(-dist * dist * 24)
-        vx += (-dy / dist) * 1.15 * implode - (dx / dist) * 1.35 * implode
-        vy += (dx / dist) * 1.15 * implode - (dy / dist) * 1.35 * implode
-      }
-
-      if (click > 0.01) {
-        const ripple = click * Math.exp(-dist * dist * 30)
-        vx += (dx / dist) * 0.95 * ripple
-        vy += (dy / dist) * 0.95 * ripple
-      }
-
-      if (swipe > 0.02) {
-        const wind = swipe * (0.16 + Math.exp(-dist * dist * 14) * 0.62)
-        vx += vel.x * wind
-        vy += vel.y * wind
-      }
-
-      if (wheelY > 0.01 || wheelX > 0.01) {
-        vx += wheel.x * 0.32
-        vy += wheel.y * 0.32
+        if (click > 0.01) {
+          const ripple = click * Math.exp(-dist * dist * 30) * resp
+          vx += (dx / dist) * 0.8 * ripple
+          vy += (dy / dist) * 0.8 * ripple
+        }
       }
 
       const mag = Math.hypot(vx, vy) || 1
@@ -451,8 +438,9 @@ function createGlobalLineField(): SceneDraw {
         const dmag = Math.hypot(dot.vx, dot.vy) || 1
         dot.vx /= dmag
         dot.vy /= dmag
-        dot.x += dot.vx * dot.speed * dt * boost
-        dot.y += dot.vy * dot.speed * dt * boost
+        const localBoost = dot.ambient ? 1 + impulse * 0.25 : boost
+        dot.x += dot.vx * dot.speed * dt * localBoost
+        dot.y += dot.vy * dot.speed * dt * localBoost
         if (dot.x < -0.05) dot.x += 1.1
         if (dot.x > 1.05) dot.x -= 1.1
         if (dot.y < -0.05) dot.y += 1.1
@@ -467,29 +455,29 @@ function createGlobalLineField(): SceneDraw {
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
       const near = Math.exp(-d * d * 11)
       const edge = Math.min(1, Math.max(0, Math.min(dot.x, 1 - dot.x, dot.y, 1 - dot.y) / 0.055))
-      const twinkle = 0.88 + 0.12 * Math.sin(t * 0.42 + dot.phase)
+      const twinkle = 0.92 + 0.08 * Math.sin(t * 0.42 + dot.phase)
       const inBandY = wheelY * Math.exp(-(((y - bandY) / bandSpanY) ** 2))
       const inBandX = wheelX * Math.exp(-(((x - bandX) / bandSpanX) ** 2))
       const band = Math.min(1, inBandY + inBandX)
       const sweepLen =
         1 +
-        swipe * near * 1.15 +
+        swipe * near * 0.32 +
         press * near * 0.32 +
         doubleClick * near * 0.42 +
         click * near * 0.24 +
-        band * 0.22
+        band * 0.1
       const len = Math.max(7, (0.009 + dot.speed * 0.05) * minDim) * Math.min(2.2, sweepLen)
       const tailX = x - dot.vx * len
       const tailY = y - dot.vy * len
       const alpha =
-        (0.12 +
-          near * 0.17 +
-          impulse * 0.08 +
-          press * near * 0.13 +
-          doubleClick * near * 0.13 +
-          click * near * 0.1 +
-          swipe * near * 0.08 +
-          band * 0.16) *
+        (0.125 +
+          near * 0.14 +
+          impulse * 0.07 +
+          press * near * 0.11 +
+          doubleClick * near * 0.11 +
+          click * near * 0.09 +
+          swipe * near * 0.03 +
+          band * 0.05) *
         twinkle *
         edge
       ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.88, alpha).toFixed(3)})`

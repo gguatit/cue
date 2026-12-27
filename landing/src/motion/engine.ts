@@ -179,7 +179,13 @@ export function useSceneCanvas(
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      if (reduced) draw(ctx, w, h, reducedTime, 0, motion)
+      if (reduced) {
+        try {
+          draw(ctx, w, h, reducedTime, 0, motion)
+        } catch {
+          // A single draw error must not leave the canvas blank forever.
+        }
+      }
     }
 
     const frame = (now: number) => {
@@ -218,7 +224,11 @@ export function useSceneCanvas(
         if (motion.doubleClick < 0.004) motion.doubleClick = 0
         if (Math.abs(motion.wheel.x) < 0.004) motion.wheel.x = 0
         if (Math.abs(motion.wheel.y) < 0.004) motion.wheel.y = 0
-        draw(ctx, w, h, (now - start) / 1000, dt, motion)
+        try {
+          draw(ctx, w, h, (now - start) / 1000, dt, motion)
+        } catch {
+          // Keep the animation loop alive even if one frame fails.
+        }
       } else {
         last = now
       }
