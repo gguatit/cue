@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,17 +9,16 @@ import {
   Keyboard,
   Languages,
   Layers,
-  Menu,
   Monitor,
   MousePointer2,
   ScanLine,
   ShieldCheck,
   SlidersHorizontal,
-  X,
 } from 'lucide-react'
 import { LANGUAGES, useSite, type Lang } from './i18n.tsx'
 import type { LegalBlock, LegalKind } from './locales/types'
 import { useRelease } from './release.ts'
+import { useSmoothScroll } from './scrollMotion.ts'
 import './landing.css'
 
 const GITHUB = 'https://github.com/gguatit/cue'
@@ -205,6 +204,24 @@ const STEP_ICONS = [SlidersHorizontal, MousePointer2, ScanLine, Monitor]
 function Header() {
   const { c } = useSite()
   const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    const desktop = window.matchMedia?.('(min-width: 1280px)')
+    const onChange = () => {
+      if (desktop?.matches) setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    desktop?.addEventListener('change', onChange)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      desktop?.removeEventListener('change', onChange)
+    }
+  }, [open])
+
   return (
     <header className="sticky top-0 z-50 border-b border-black/10 bg-[#f4f4f1]/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between px-5 md:px-8">
@@ -249,30 +266,43 @@ function Header() {
 
         <button
           type="button"
-          className="lp-focus inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/15 xl:hidden"
+          className="lp-focus lp-menu-button inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/15 xl:hidden"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
+          aria-controls="lp-mobile-menu"
           aria-label={open ? c.nav.closeMenu : c.nav.openMenu}
         >
-          {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          <span className="lp-menu-lines" aria-hidden="true">
+            <span className="lp-menu-line lp-menu-line-top" />
+            <span className="lp-menu-line lp-menu-line-mid" />
+            <span className="lp-menu-line lp-menu-line-bot" />
+          </span>
         </button>
       </div>
 
-      {open && (
-        <div className="border-t border-black/10 bg-[#f4f4f1] px-5 py-4 xl:hidden">
-          <nav className="grid gap-1" aria-label={c.nav.mobile}>
-            {c.nav.items.map((item) => (
+      <div
+        id="lp-mobile-menu"
+        className="lp-mobile-shell xl:hidden"
+        data-open={open}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="lp-mobile-panel">
+          <div className="border-t border-black/10 bg-[#f4f4f1] px-5 py-4">
+            <nav className="grid gap-1" aria-label={c.nav.mobile}>
+            {c.nav.items.map((item, index) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-2.5 text-sm text-black/75 hover:bg-black/5"
+                style={{ '--i': index } as CSSProperties}
+                className="lp-mobile-item rounded-lg px-2 py-2.5 text-sm text-black/75 transition-colors hover:bg-black/5"
               >
                 {item.label}
               </a>
             ))}
           </nav>
-          <div className="mt-3 space-y-2 border-t border-black/10 pt-4">
+          <div className="lp-mobile-foot mt-3 space-y-2 border-t border-black/10 pt-4">
             <LanguageSelect />
             <div className="grid grid-cols-2 gap-2">
               <a
@@ -294,8 +324,9 @@ function Header() {
               </a>
             </div>
           </div>
+          </div>
         </div>
-      )}
+      </div>
     </header>
   )
 }
@@ -305,6 +336,7 @@ const PROVIDERS = ['OpenCode Go', 'OpenCode Zen', 'OpenAI', 'Google', 'Anthropic
 export default function Landing() {
   const { c } = useSite()
   const release = useRelease()
+  useSmoothScroll()
   usePageMeta(c.meta.title, c.meta.description.replace('v{version}', `v${release.version}`))
   const [copied, setCopied] = useState(false)
   const downloadTitle = c.download.title1.replace('{version}', release.version)
@@ -323,7 +355,8 @@ export default function Landing() {
   }
 
   return (
-    <div className="landing-root min-h-screen overflow-x-hidden">
+    <div className="landing-root min-h-screen overflow-x-clip">
+      <div className="lp-scroll-progress" aria-hidden="true" />
       <Header />
 
       <main>
