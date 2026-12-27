@@ -340,6 +340,8 @@ function createGlobalLineField(): SceneDraw {
   })
   let bandYPhase = 0.5
   let bandXPhase = 0.5
+  let lagX = 0.5
+  let lagY = 0.48
 
   return (ctx, w, h, t, dt, input) => {
     ctx.clearRect(0, 0, w, h)
@@ -362,6 +364,9 @@ function createGlobalLineField(): SceneDraw {
       1 + impulse * 0.65 + swipe * 0.22 + press * 0.14 + wheelY * 0.1 + wheelX * 0.1
 
     if (dt > 0) {
+      const follow = 1 - Math.exp(-dt * 2.6)
+      lagX += (pnx - lagX) * follow
+      lagY += (pny - lagY) * follow
       if (Math.abs(wheel.y) > 0.004) {
         bandYPhase = (bandYPhase + wheel.y * dt * 0.95 + 1) % 1
       }
@@ -385,11 +390,28 @@ function createGlobalLineField(): SceneDraw {
       const dx = dot.x - pnx
       const dy = dot.y - pny
       const dist = Math.sqrt(dx * dx + dy * dy) + 0.018
-      const nearGauss = Math.exp(-dist * dist * 26)
+      const nearGauss = Math.exp(-dist * dist * 10)
 
-      // Gentle wide vortex around the pointer.
-      vx += (-dy / dist) * 1.05 * nearGauss - (dx / dist) * 0.14 * nearGauss
-      vy += (dx / dist) * 1.05 * nearGauss - (dy / dist) * 0.14 * nearGauss
+      // A wide, trailing current follows the pointer with soft lag.
+      const ldx = dot.x - lagX
+      const ldy = dot.y - lagY
+      const lagDist = Math.sqrt(ldx * ldx + ldy * ldy) + 0.02
+      const followField = Math.exp(-lagDist * lagDist * 7.5)
+      vx +=
+        (-ldy / lagDist) * 0.86 * followField -
+        (ldx / lagDist) * 0.2 * followField -
+        (dx / dist) * 0.11 * nearGauss
+      vy +=
+        (ldx / lagDist) * 0.86 * followField -
+        (ldy / lagDist) * 0.2 * followField -
+        (dy / dist) * 0.11 * nearGauss
+
+      // Pointer motion leaves a gentle wake instead of pulling lines sharply.
+      if (swipe > 0.01) {
+        const wake = Math.exp(-dist * dist * 9) * 0.58
+        vx += vel.x * wake
+        vy += vel.y * wake
+      }
 
       if (press > 0.01) {
         const hold = press * Math.exp(-dist * dist * 18)
@@ -443,7 +465,7 @@ function createGlobalLineField(): SceneDraw {
       const x = dot.x * w
       const y = dot.y * h
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
-      const near = Math.exp(-d * d * 15)
+      const near = Math.exp(-d * d * 11)
       const edge = Math.min(1, Math.max(0, Math.min(dot.x, 1 - dot.x, dot.y, 1 - dot.y) / 0.055))
       const twinkle = 0.88 + 0.12 * Math.sin(t * 0.42 + dot.phase)
       const inBandY = wheelY * Math.exp(-(((y - bandY) / bandSpanY) ** 2))
@@ -461,17 +483,17 @@ function createGlobalLineField(): SceneDraw {
       const tailY = y - dot.vy * len
       const alpha =
         (0.12 +
-          near * 0.24 +
+          near * 0.17 +
           impulse * 0.08 +
-          press * near * 0.14 +
-          doubleClick * near * 0.14 +
-          click * near * 0.11 +
-          swipe * near * 0.1 +
+          press * near * 0.13 +
+          doubleClick * near * 0.13 +
+          click * near * 0.1 +
+          swipe * near * 0.08 +
           band * 0.16) *
         twinkle *
         edge
       ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.88, alpha).toFixed(3)})`
-      ctx.lineWidth = dot.size * (0.55 + near * 0.65 + press * near * 0.2 + band * 0.15)
+      ctx.lineWidth = dot.size * (0.55 + near * 0.48 + press * near * 0.18 + band * 0.15)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
       ctx.lineTo(x, y)
