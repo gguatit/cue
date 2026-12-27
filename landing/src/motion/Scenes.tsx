@@ -335,6 +335,8 @@ function createGlobalLineField(): SceneDraw {
     vx: 0,
     vy: 1,
   }))
+  let bandYPhase = 0.5
+  let bandXPhase = 0.5
 
   return (ctx, w, h, t, dt, input) => {
     ctx.clearRect(0, 0, w, h)
@@ -342,8 +344,31 @@ function createGlobalLineField(): SceneDraw {
     const ptr = input.pointer
     const pnx = ptr.active ? ptr.x / w : 0.5 + Math.sin(t * 0.33) * 0.22
     const pny = ptr.active ? ptr.y / h : 0.48 + Math.cos(t * 0.27) * 0.16
+    const px = pnx * w
+    const py = pny * h
     const impulse = input.impulse
-    const boost = 1 + impulse * 0.9
+    const press = input.press
+    const click = input.click
+    const doubleClick = input.doubleClick
+    const vel = input.velocity
+    const swipe = Math.min(1.6, Math.hypot(vel.x, vel.y))
+    const wheel = input.wheel
+    const wheelY = Math.min(1, Math.abs(wheel.y))
+    const wheelX = Math.min(1, Math.abs(wheel.x))
+    const boost = 1 + impulse * 0.9 + swipe * 0.45 + press * 0.35 + wheelY * 0.25 + wheelX * 0.25
+
+    if (dt > 0) {
+      if (Math.abs(wheel.y) > 0.004) {
+        bandYPhase = (bandYPhase + wheel.y * dt * 0.95 + 1) % 1
+      }
+      if (Math.abs(wheel.x) > 0.004) {
+        bandXPhase = (bandXPhase + wheel.x * dt * 0.95 + 1) % 1
+      }
+    }
+    const bandY = bandYPhase * h
+    const bandX = bandXPhase * w
+    const bandSpanY = Math.max(80, h * 0.12)
+    const bandSpanX = Math.max(80, w * 0.12)
 
     for (const dot of particles) {
       const angle =
@@ -358,6 +383,42 @@ function createGlobalLineField(): SceneDraw {
       const pull = 1 / (dist * 4.6 + 1)
       vx += (-dy / dist) * 1.05 * pull - (dx / dist) * 0.16 * pull
       vy += (dx / dist) * 1.05 * pull - (dy / dist) * 0.16 * pull
+
+      // Hold trigger: nearby lines tighten into a quiet vortex around the pointer.
+      if (press > 0.01) {
+        const close = 1 / (1 + dist * dist * 190)
+        vx += ((-dy / dist) * 1.7 - (dx / dist) * 0.55) * close * press
+        vy += ((dx / dist) * 1.7 - (dy / dist) * 0.55) * close * press
+      }
+
+      // Double-click trigger: implode, spin, then release.
+      if (doubleClick > 0.01) {
+        const close = 1 / (1 + dist * dist * 130)
+        vx += ((-dy / dist) * 2.6 - (dx / dist) * 1.9) * close * doubleClick
+        vy += ((dx / dist) * 2.6 - (dy / dist) * 1.9) * close * doubleClick
+      }
+
+      // Click trigger: short outward shockwave.
+      if (click > 0.01) {
+        const close = 1 / (1 + dist * dist * 150)
+        vx += (dx / dist) * 1.9 * close * click
+        vy += (dy / dist) * 1.9 * close * click
+      }
+
+      // Fast mouse swipe: nearby lines are carried along the pointer's motion.
+      if (swipe > 0.02) {
+        const close = Math.max(0, 1 - dist * 2.6)
+        const wind = swipe * (0.35 + close * 1.2)
+        vx += vel.x * wind
+        vy += vel.y * wind
+      }
+
+      // Wheel trigger: lines stream in the scroll direction.
+      if (wheelY > 0.01 || wheelX > 0.01) {
+        vx += wheel.x * 0.9
+        vy += wheel.y * 0.9
+      }
+
       const mag = Math.hypot(vx, vy) || 1
       dot.vx = vx / mag
       dot.vy = vy / mag
@@ -373,21 +434,119 @@ function createGlobalLineField(): SceneDraw {
 
     ctx.lineCap = 'round'
     for (const dot of particles) {
-      const px = dot.x * w
-      const py = dot.y * h
+      const x = dot.x * w
+      const y = dot.y * h
       const d = Math.hypot(dot.x - pnx, dot.y - pny)
       const near = Math.max(0, 1 - d * 2.4)
       const twinkle = 0.82 + 0.18 * Math.sin(t * 0.42 + dot.phase)
-      const len = Math.max(7, (0.009 + dot.speed * 0.052) * minDim)
-      const tailX = px - dot.vx * len
-      const tailY = py - dot.vy * len
-      const alpha = (0.12 + near * 0.27 + impulse * 0.1) * twinkle
-      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.9, alpha).toFixed(3)})`
-      ctx.lineWidth = dot.size * (0.55 + near * 0.8)
+      const inBandY = wheelY * Math.exp(-(((y - bandY) / bandSpanY) ** 2))
+      const inBandX = wheelX * Math.exp(-(((x - bandX) / bandSpanX) ** 2))
+      const band = Math.min(1, inBandY + inBandX)
+      const sweepLen = 1 + swipe * near * 2.1 + press * near * 0.55 + doubleClick * near * 0.9 + click * near * 0.5
+      const len = Math.max(7, (0.009 + dot.speed * 0.052) * minDim) * sweepLen
+      const tailX = x - dot.vx * len
+      const tailY = y - dot.vy * len
+      const alpha =
+        (0.12 +
+          near * 0.27 +
+          impulse * 0.1 +
+          press * near * 0.22 +
+          doubleClick * near * 0.24 +
+          click * near * 0.2 +
+          swipe * near * 0.18 +
+          band * 0.22) *
+        twinkle
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.92, alpha).toFixed(3)})`
+      ctx.lineWidth = dot.size * (0.55 + near * 0.8 + press * near * 0.35 + band * 0.25)
       ctx.beginPath()
       ctx.moveTo(tailX, tailY)
-      ctx.lineTo(px, py)
+      ctx.lineTo(x, y)
       ctx.stroke()
+    }
+
+    // Wheel scan bands.
+    if (wheelY > 0.02) {
+      const a = wheelY * 0.26
+      const grad = ctx.createLinearGradient(0, bandY - bandSpanY, 0, bandY + bandSpanY)
+      grad.addColorStop(0, 'rgba(255,255,255,0)')
+      grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.strokeStyle = grad
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, bandY)
+      ctx.lineTo(w, bandY)
+      ctx.stroke()
+      for (let i = 0; i < 9; i++) {
+        const x = ((i / 8) * w + bandY * 0.4) % w
+        ctx.strokeStyle = `rgba(255,255,255,${(wheelY * 0.18).toFixed(3)})`
+        ctx.beginPath()
+        ctx.moveTo(x, bandY - 5)
+        ctx.lineTo(x, bandY + 5)
+        ctx.stroke()
+      }
+    }
+    if (wheelX > 0.02) {
+      const a = wheelX * 0.22
+      const grad = ctx.createLinearGradient(bandX - bandSpanX, 0, bandX + bandSpanX, 0)
+      grad.addColorStop(0, 'rgba(255,255,255,0)')
+      grad.addColorStop(0.5, `rgba(255,255,255,${a.toFixed(3)})`)
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.strokeStyle = grad
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(bandX, 0)
+      ctx.lineTo(bandX, h)
+      ctx.stroke()
+    }
+
+    // Click ripple.
+    if (click > 0.015) {
+      const radius = 10 + (1 - click) * Math.min(110, minDim * 0.18)
+      ctx.strokeStyle = `rgba(255,255,255,${(click * 0.44).toFixed(3)})`
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.arc(px, py, radius, 0, TAU)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(255,255,255,${(click * 0.22).toFixed(3)})`
+      ctx.beginPath()
+      ctx.arc(px, py, radius * 0.62, 0, TAU)
+      ctx.stroke()
+    }
+
+    // Double-click implosion rings.
+    if (doubleClick > 0.015) {
+      for (let i = 0; i < 3; i++) {
+        const radius = (0.2 + i * 0.28) * Math.min(140, minDim * 0.22) * (0.35 + doubleClick * 0.9)
+        const rot = t * 0.9 + -(1 - doubleClick) * 3.5 + i * 0.8
+        ctx.strokeStyle = `rgba(255,255,255,${(doubleClick * (0.5 - i * 0.12)).toFixed(3)})`
+        ctx.lineWidth = 1.15
+        ctx.beginPath()
+        ctx.arc(px, py, radius, rot, rot + 1.9 + i * 0.25)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(px, py, radius, rot + Math.PI, rot + Math.PI + 1.9 + i * 0.25)
+        ctx.stroke()
+      }
+    }
+
+    // Press-and-hold orbit arcs.
+    if (press > 0.02) {
+      for (let i = 0; i < 3; i++) {
+        const radius = (28 + i * 16) * (0.75 + press * 0.35)
+        const rot = t * (0.65 + i * 0.22) + i * 1.7
+        ctx.strokeStyle = `rgba(255,255,255,${(press * (0.34 - i * 0.07)).toFixed(3)})`
+        ctx.lineWidth = 1.1
+        ctx.setLineDash([4, 8])
+        ctx.beginPath()
+        ctx.arc(px, py, radius, rot, rot + Math.PI * 1.15)
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+      ctx.fillStyle = `rgba(255,255,255,${(press * 0.5).toFixed(3)})`
+      ctx.beginPath()
+      ctx.arc(px, py, 2.2 + press * 1.2, 0, TAU)
+      ctx.fill()
     }
   }
 }

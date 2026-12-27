@@ -5,6 +5,10 @@ export type MotionInput = {
   pointer: Pointer
   impulse: number
   click: number
+  doubleClick: number
+  press: number
+  velocity: { x: number; y: number }
+  wheel: { x: number; y: number }
 }
 export type SceneDraw = (
   ctx: CanvasRenderingContext2D,
@@ -134,7 +138,16 @@ export function useSceneCanvas(
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const pointer: Pointer = { x: 0, y: 0, active: false }
     const target: Pointer = { x: 0, y: 0, active: false }
-    const motion: MotionInput = { pointer, impulse: 0, click: 0 }
+    const rawVelocity = { x: 0, y: 0 }
+    const motion: MotionInput = {
+      pointer,
+      impulse: 0,
+      click: 0,
+      doubleClick: 0,
+      press: 0,
+      velocity: { x: 0, y: 0 },
+      wheel: { x: 0, y: 0 },
+    }
 
     let raf = 0
     let w = 0
@@ -142,6 +155,14 @@ export function useSceneCanvas(
     let visible = continuous
     let last = performance.now()
     const start = performance.now()
+    let lastMoveAt = 0
+    let lastTargetX = 0
+    let lastTargetY = 0
+    let pointerDown = false
+    let pointerDownAt = 0
+    let lastClickAt = 0
+    let lastClickX = 0
+    let lastClickY = 0
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
@@ -171,11 +192,32 @@ export function useSceneCanvas(
         pointer.x += (target.x - pointer.x) * ease
         pointer.y += (target.y - pointer.y) * ease
         pointer.active = target.active
+        const easeV = 1 - Math.exp(-dt * 9)
+        motion.velocity.x += (rawVelocity.x - motion.velocity.x) * easeV
+        motion.velocity.y += (rawVelocity.y - motion.velocity.y) * easeV
+        const velDecay = Math.exp(-dt * 10)
+        rawVelocity.x *= velDecay
+        rawVelocity.y *= velDecay
+        if (Math.abs(motion.velocity.x) < 0.001) motion.velocity.x = 0
+        if (Math.abs(motion.velocity.y) < 0.001) motion.velocity.y = 0
+
+        const holdTarget = pointerDown && now - pointerDownAt > 260 ? 1 : 0
+        const pressEase = 1 - Math.exp(-dt * (holdTarget ? 9 : 4.5))
+        motion.press += (holdTarget - motion.press) * pressEase
+        if (motion.press < 0.004) motion.press = 0
+
         const decay = Math.exp(-dt * 2.4)
         motion.impulse *= decay
         motion.click *= Math.exp(-dt * 4.2)
+        motion.doubleClick *= Math.exp(-dt * 2.1)
+        const wheelDecay = Math.exp(-dt * 3.4)
+        motion.wheel.x *= wheelDecay
+        motion.wheel.y *= wheelDecay
         if (motion.impulse < 0.004) motion.impulse = 0
         if (motion.click < 0.004) motion.click = 0
+        if (motion.doubleClick < 0.004) motion.doubleClick = 0
+        if (Math.abs(motion.wheel.x) < 0.004) motion.wheel.x = 0
+        if (Math.abs(motion.wheel.y) < 0.004) motion.wheel.y = 0
         draw(ctx, w, h, (now - start) / 1000, dt, motion)
       } else {
         last = now
@@ -211,11 +253,31 @@ export function useSceneCanvas(
         event.clientY >= rect.top &&
         event.clientY <= rect.bottom
       if (inside) {
-        target.x = event.clientX - rect.left
-        target.y = event.clientY - rect.top
+        const nx = event.clientX - rect.left
+        const ny = event.clientY - rect.top
+        const now = performance.now()
+        const cw = Math.max(1, rect.width)
+        const ch = Math.max(1, rect.height)
+        if (target.active && lastMoveAt > 0) {
+          const elapsed = Math.max(0.008, (now - lastMoveAt) / 1000)
+          const vx = (nx - lastTargetX) / cw / elapsed
+          const vy = (ny - lastTargetY) / ch / elapsed
+          const speed = Math.hypot(vx, vy)
+          const cap = speed > 5 ? 5 / speed : 1
+          rawVelocity.x = vx * cap
+          rawVelocity.y = vy * cap
+        }
+        lastMoveAt = now
+        lastTargetX = nx
+        lastTargetY = ny
+        target.x = nx
+        target.y = ny
         target.active = true
       } else {
         target.active = false
+        rawVelocity.x = 0
+        rawVelocity.y = 0
+        lastMoveAt = 0
       }
     }
     const wake = () => {
@@ -238,8 +300,32 @@ export function useSceneCanvas(
         event.clientY >= rect.top &&
         event.clientY <= rect.bottom
       ) {
-        motion.click = 1
+        const now = performance.now()
+        if (
+          lastClickAt > 0 &&
+          now - lastClickAt < 320 &&
+          Math.hypot(event.clientX - lastClickX, event.clientY - lastClickY) < 32
+        ) {
+          motion.doubleClick = 1
+          motion.click = 0
+          lastClickAt = 0
+        } else {
+          motion.click = 1
+          lastClickAt = now
+          lastClickX = event.clientX
+          lastClickY = event.clientY
+        }
+        pointerDown = true
+        pointerDownAt = now
       }
+    }
+    const onPointerUp = () => {
+      pointerDown = false
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (isTypingTarget(event.target)) return
+      motion.wheel.x = Math.max(-1.2, Math.min(1.2, motion.wheel.x + event.deltaX / 360))
+      motion.wheel.y = Math.max(-1.2, Math.min(1.2, motion.wheel.y + event.deltaY / 360))
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (!keyReactive || event.repeat || isTypingTarget(event.target)) return
@@ -253,6 +339,9 @@ export function useSceneCanvas(
 
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('pointerup', onPointerUp, { passive: true })
+    window.addEventListener('pointercancel', onPointerUp, { passive: true })
+    window.addEventListener('wheel', onWheel, { passive: true })
     window.addEventListener('keydown', onKeyDown)
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('focus', onVisibility)
@@ -264,6 +353,9 @@ export function useSceneCanvas(
       io?.disconnect()
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', onVisibility)
