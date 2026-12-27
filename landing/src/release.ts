@@ -59,7 +59,7 @@ export function useRelease(): ReleaseInfo {
   const [release, setRelease] = useState<ReleaseInfo>(cachedRelease)
   useEffect(() => {
     let alive = true
-    fetch('/api/release', { headers: { accept: 'application/json' } })
+    fetch('/api/release', { cache: 'no-store', headers: { accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('release'))))
       .then((data: unknown) => {
         if (!alive || !isRelease(data)) return

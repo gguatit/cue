@@ -122,7 +122,8 @@ export default {
     try { pathname = decodeURIComponent(url.pathname); } catch { return new Response('Bad Request', { status: 400 }); }
     if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
     if (pathname === '/api/release') {
-      const cacheKey = new Request(url.origin + '/api/release', { method: 'GET' });
+      const bucket = Math.floor(Date.now() / 60000);
+      const cacheKey = new Request(url.origin + '/api/release?bucket=' + bucket, { method: 'GET' });
       let response = await caches.default.match(cacheKey);
       if (!response) {
         response = await buildRelease();
