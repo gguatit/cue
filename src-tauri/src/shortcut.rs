@@ -347,7 +347,12 @@ fn conflicts(answer: ShortcutSpec, click: bool, panic: ShortcutSpec) -> bool {
 }
 
 fn pair_conflicts(a: ShortcutSpec, a_click: bool, b: ShortcutSpec) -> bool {
-    conflicts(a, a_click, b) || conflicts(b, false, a)
+    // A click-only shortcut never fires from the keyboard, so a keyed shortcut
+    // that happens to share its modifiers is not a conflict.
+    if a_click {
+        return conflicts(a, true, b);
+    }
+    conflicts(a, false, b) || conflicts(b, false, a)
 }
 
 #[derive(Default)]
@@ -1283,8 +1288,11 @@ mod tests {
         let conflict = ShortcutSpec::parse("Control+Alt+L").unwrap();
         let last = ShortcutSpec::parse("Control+Shift+L").unwrap();
         let panic = ShortcutSpec::parse("Control+Alt+Shift+X").unwrap();
+        let click_answer = ShortcutSpec::parse("Control+Alt+Super").unwrap();
         assert!(!pair_conflicts(answer, true, last));
-        assert!(pair_conflicts(answer, true, conflict));
+        assert!(!pair_conflicts(answer, true, conflict));
+        assert!(!pair_conflicts(click_answer, true, panic));
+        assert!(pair_conflicts(click_answer, true, answer));
         assert!(!pair_conflicts(answer, false, last));
         assert!(pair_conflicts(answer, false, conflict));
         assert!(pair_conflicts(last, false, last));

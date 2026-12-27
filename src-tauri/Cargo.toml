@@ -1,6 +1,6 @@
 [package]
 name = "cue"
-version = "1.6.2"
+version = "1.6.3"
 authors = ["kalpha"]
 edition = "2021"
 
