@@ -828,12 +828,11 @@ function createLocalCoreField(dark: boolean): SceneDraw {
   return (ctx, w, h, t, dt, input) => {
     ctx.clearRect(0, 0, w, h)
     const ptr = input.pointer
-    const wide = w / Math.max(1, h) > 1.8
-    const anchorX = wide ? 0.79 : 0.58
-    const anchorY = wide ? 0.5 : 0.47
+    const anchorX = 0.5
+    const anchorY = 0.5
     const cx = w * anchorX + (ptr.active ? (ptr.x - w * anchorX) * 0.035 : 0)
     const cy = h * anchorY + (ptr.active ? (ptr.y - h * anchorY) * 0.025 : 0)
-    const R = Math.min(h * 0.92, w * (wide ? 0.38 : 0.82))
+    const R = Math.min(w, h) * 0.9
     const impulse = input.impulse
     const boost = 1 + impulse * 0.55
     const angularSpeed = 0.24 + impulse * 0.05
