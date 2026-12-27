@@ -816,16 +816,21 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     return g
   }
   let bloom: HTMLCanvasElement | null = null
+  let spin = 0
 
   return (ctx, w, h, t, dt, input) => {
-    void dt
     ctx.clearRect(0, 0, w, h)
     const ptr = input.pointer
-    const cx = w * 0.58 + (ptr.active ? (ptr.x - w * 0.58) * 0.035 : 0)
-    const cy = h * 0.47 + (ptr.active ? (ptr.y - h * 0.47) * 0.025 : 0)
+    const wide = w / Math.max(1, h) > 1.8
+    const anchorX = wide ? 0.79 : 0.58
+    const anchorY = wide ? 0.5 : 0.47
+    const cx = w * anchorX + (ptr.active ? (ptr.x - w * anchorX) * 0.035 : 0)
+    const cy = h * anchorY + (ptr.active ? (ptr.y - h * anchorY) * 0.025 : 0)
     const R = Math.min(w, h)
     const impulse = input.impulse
     const boost = 1 + impulse * 0.55
+    const angularSpeed = 0.26 + impulse * 0.06
+    spin += dt * angularSpeed
 
     // Sparse background stars.
     ctx.fillStyle = `rgb(${tint})`
@@ -878,10 +883,10 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     // Far-side particles.
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     for (const mote of disk) {
-      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      const angle = mote.angle + spin * mote.speed
       if (Math.sin(angle) >= 0) continue
       const [x, y] = pointOnDisk(mote.rf, angle)
-      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
+      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed)
       const beam = 0.2 + 0.75 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
       ctx.strokeStyle = `rgba(${tint},${(beam * 0.2 * (1 - mote.rf * 0.45) * boost).toFixed(3)})`
       ctx.lineWidth = mote.size * 0.8
@@ -911,7 +916,7 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(tilt)
-    ctx.scale(1, 0.24)
+    ctx.scale(1, mainRy / mainRx)
     const haze = ctx.createRadialGradient(0, 0, mainRx * 0.1, 0, 0, mainRx * 1.06)
     haze.addColorStop(0, `rgba(${tint},0)`)
     haze.addColorStop(0.26, `rgba(${tint},0)`)
@@ -924,8 +929,11 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ctx.fill()
     ctx.restore()
 
-    // Lensed underside arc (smaller, dimmer).
+    // Lensed underside arc (smaller, dimmer), sharing the disk tilt.
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
     for (const [scale, width, alpha] of [
       [0.9, R * 0.06, 0.035],
       [0.94, R * 0.04, 0.06],
@@ -935,13 +943,14 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       [1.018, R * 0.005, 0.68],
     ] as const) {
       const lx = R * 0.235 * scale
-      const ly = R * 0.145 * scale
-      ctx.strokeStyle = dopplerGradient(ctx, cx, lx, alpha * boost)
+      const ly = R * 0.15 * scale
+      ctx.strokeStyle = dopplerGradient(ctx, 0, lx, alpha * boost)
       ctx.lineWidth = width
       ctx.beginPath()
-      ctx.ellipse(cx, cy + R * 0.012, lx, ly, 0, Math.PI * 0.04, Math.PI * 0.96)
+      ctx.ellipse(0, R * 0.01, lx, ly, 0, Math.PI * 0.04, Math.PI * 0.96)
       ctx.stroke()
     }
+    ctx.restore()
 
     // Photon ring: razor-thin bright edge with a soft glow.
     for (const [width, alpha] of [
@@ -956,7 +965,10 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // Lensed upper arc: the far side of the disk bent over the shadow.
+    // Lensed upper arc: the far side of the disk bent over the shadow, same tilt.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
     for (const [scale, width, alpha] of [
       [0.88, R * 0.12, 0.04],
       [0.93, R * 0.08, 0.07],
@@ -968,12 +980,13 @@ function createLocalCoreField(dark: boolean): SceneDraw {
     ] as const) {
       const lx = R * 0.34 * scale
       const ly = R * 0.24 * scale
-      ctx.strokeStyle = dopplerGradient(ctx, cx, lx, alpha * boost)
+      ctx.strokeStyle = dopplerGradient(ctx, 0, lx, alpha * boost)
       ctx.lineWidth = width
       ctx.beginPath()
-      ctx.ellipse(cx, cy - R * 0.012, lx, ly, 0, Math.PI * 1.015, Math.PI * 1.985)
+      ctx.ellipse(0, -R * 0.012, lx, ly, 0, Math.PI * 1.015, Math.PI * 1.985)
       ctx.stroke()
     }
+    ctx.restore()
 
     // Foreground disk ribbons crossing in front of the lower half.
     ctx.save()
@@ -991,10 +1004,10 @@ function createLocalCoreField(dark: boolean): SceneDraw {
 
     // Foreground particles with short arc trails.
     for (const mote of disk) {
-      const angle = mote.angle + t * mote.speed * 0.26 * boost
+      const angle = mote.angle + spin * mote.speed
       if (Math.sin(angle) < 0) continue
       const [x, y] = pointOnDisk(mote.rf, angle)
-      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed * boost)
+      const [px, py] = pointOnDisk(mote.rf, angle - 0.055 * mote.speed)
       const beam = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.cos(angle - Math.PI), 1.7)
       const inner = 1 - mote.rf * 0.38
       const alpha = Math.min(0.95, beam * inner * (0.5 + mote.size * 0.22) * boost)
@@ -1006,16 +1019,15 @@ function createLocalCoreField(dark: boolean): SceneDraw {
       ctx.stroke()
     }
 
-    // Hot inner edge on the approaching (left) side.
-    const hotX = cx - mainRx * 0.34
-    const hotY = cy + Math.sin(tilt) * mainRx * 0.34
-    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.2)
+    // Hot inner edge on the approaching (left) side, exactly on the disk plane.
+    const [hotX, hotY] = pointOnDisk(0.34, Math.PI)
+    const hotspot = ctx.createRadialGradient(hotX, hotY, 0, hotX, hotY, R * 0.18)
     hotspot.addColorStop(0, `rgba(${tint},${(dark ? 0.42 : 0.28) * boost})`)
-    hotspot.addColorStop(0.4, `rgba(${tint},${(dark ? 0.14 : 0.08) * boost})`)
+    hotspot.addColorStop(0.42, `rgba(${tint},${(dark ? 0.13 : 0.075) * boost})`)
     hotspot.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = hotspot
     ctx.beginPath()
-    ctx.arc(hotX, hotY, R * 0.2, 0, TAU)
+    ctx.arc(hotX, hotY, R * 0.18, 0, TAU)
     ctx.fill()
 
     // Gravitational wave ripple on keyboard / click impulse.
