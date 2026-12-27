@@ -326,57 +326,87 @@ function createApertureField(dark: boolean): SceneDraw {
 
 function createGlobalLineField(): SceneDraw {
   const rand = mulberry32(8851)
-  const seeds = Array.from({ length: 26 }, () => ({
-    phase: rand() * TAU,
-    amp1: 10 + rand() * 18,
-    amp2: 4 + rand() * 9,
-    speed: 0.16 + rand() * 0.18,
-    slope: rand() * 0.1 - 0.05,
-  }))
+  const layers = [
+    { count: 64, speed: 0.085, len: 0.018, alpha: 0.42, width: 0.95, phase: 0.0 },
+    { count: 88, speed: 0.12, len: 0.014, alpha: 0.3, width: 0.75, phase: 1.7 },
+    { count: 70, speed: 0.165, len: 0.011, alpha: 0.2, width: 0.6, phase: 3.4 },
+  ]
+  const particles = layers.flatMap((layer, li) =>
+    Array.from({ length: layer.count }, () => ({
+      x: rand(),
+      y: rand(),
+      li,
+      phase: rand() * TAU,
+      stretch: 0.72 + rand() * 0.7,
+      bright: 0.65 + rand() * 0.55,
+      bend: rand() * 2 - 1,
+    })),
+  )
+
+  const flow = (x: number, y: number, t: number) => {
+    const a =
+      -0.62 +
+      Math.sin(y * 3.6 + t * 0.3) * 0.72 +
+      Math.cos(x * 4.1 - t * 0.24) * 0.55 +
+      Math.sin((x + y) * 5.4 + t * 0.42) * 0.34
+    return a
+  }
 
   return (ctx, w, h, t, dt, input) => {
-    void dt
     ctx.clearRect(0, 0, w, h)
-    const spacing = 50
-    const count = Math.ceil(h / spacing) + 3
-    const steps = Math.max(24, Math.ceil(w / 46))
+    const minDim = Math.min(w, h)
     const impulse = input.impulse
+    const boost = 1 + impulse * 0.7
     ctx.lineCap = 'round'
 
-    for (let i = 0; i < count; i++) {
-      const seed = seeds[i % seeds.length]
-      const major = i % 4 === 0
-      const baseY = -44 + i * spacing + Math.sin(t * 0.24 + i * 0.45) * 18
-      const path = new Path2D()
-      for (let s = 0; s <= steps; s++) {
-        const nx = s / steps
-        const x = nx * w
-        const wave =
-          Math.sin(nx * 3.2 + t * seed.speed * 2.1 + seed.phase) * seed.amp1 +
-          Math.sin(nx * 6.5 - t * seed.speed * 3.2 + seed.phase * 0.7) * seed.amp2 +
-          (nx - 0.5) * seed.slope * h +
-          impulse * (major ? 18 : 8) * Math.sin(nx * Math.PI)
-        const y = baseY + wave
-        if (s === 0) path.moveTo(x, y)
-        else path.lineTo(x, y)
+    if (dt > 0) {
+      for (const p of particles) {
+        const layer = layers[p.li]
+        const angle = flow(p.x, p.y, t)
+        const force = 0.55 + 0.45 * Math.sin(t * 0.55 + p.phase)
+        p.x += Math.cos(angle) * layer.speed * dt * force * boost
+        p.y += Math.sin(angle) * layer.speed * dt * force * boost
+        if (p.x < -0.06) p.x += 1.12
+        if (p.x > 1.06) p.x -= 1.12
+        if (p.y < -0.06) p.y += 1.12
+        if (p.y > 1.06) p.y -= 1.12
       }
-      const breathe = 0.74 + 0.26 * Math.sin(t * 0.42 + seed.phase)
-      ctx.strokeStyle = `rgba(255,255,255,${((major ? 0.145 : 0.065) * breathe * (1 + impulse * 0.5)).toFixed(3)})`
-      ctx.lineWidth = major ? 1.05 : 0.65
-      ctx.stroke(path)
+    }
 
-      // A soft comet highlight sweeps along every few lines.
-      if (i % 3 === 0) {
-        const sweepX = (((t * 0.12 + i * 0.19) % 1.35) - 0.18) * w
-        const g = ctx.createLinearGradient(sweepX - 180, 0, sweepX + 180, 0)
-        g.addColorStop(0, 'rgba(255,255,255,0)')
-        g.addColorStop(0.42, 'rgba(255,255,255,0.04)')
-        g.addColorStop(0.5, `rgba(255,255,255,${(0.28 + impulse * 0.15).toFixed(3)})`)
-        g.addColorStop(0.58, 'rgba(255,255,255,0.04)')
-        g.addColorStop(1, 'rgba(255,255,255,0)')
-        ctx.strokeStyle = g
-        ctx.lineWidth = major ? 1.3 : 0.9
-        ctx.stroke(path)
+    for (const p of particles) {
+      const layer = layers[p.li]
+      const angle = flow(p.x, p.y, t)
+      const px = p.x * w
+      const py = p.y * h
+      const dash = Math.max(5, layer.len * minDim * p.stretch)
+      const tailX = px - Math.cos(angle) * dash
+      const tailY = py - Math.sin(angle) * dash
+      const nx = -Math.sin(angle)
+      const ny = Math.cos(angle)
+      const bend = p.bend * dash * (0.22 + 0.12 * Math.sin(t * 0.45 + p.phase))
+      const midX = (px + tailX) * 0.5 + nx * bend
+      const midY = (py + tailY) * 0.5 + ny * bend
+
+      // Brightness ripples travel diagonally across the viewport, like a current of wind.
+      const gust =
+        0.58 +
+        0.42 * Math.sin((p.x * 0.82 + p.y * 1.18) * 4.2 - t * 1.15 + layer.phase)
+      const alpha = Math.min(0.8, layer.alpha * p.bright * gust * (1 + impulse * 0.8))
+      if (alpha < 0.025) continue
+
+      ctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(3)})`
+      ctx.lineWidth = layer.width
+      ctx.beginPath()
+      ctx.moveTo(tailX, tailY)
+      ctx.quadraticCurveTo(midX, midY, px, py)
+      ctx.stroke()
+
+      // A tiny head spark emphasizes the direction of travel.
+      if (p.li === 0) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, alpha * 1.25).toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(px, py, 0.85, 0, TAU)
+        ctx.fill()
       }
     }
   }
