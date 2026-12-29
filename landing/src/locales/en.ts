@@ -25,6 +25,11 @@ export const en: SiteCopy = {
       { href: '#faq', label: 'FAQ' },
     ],
   },
+  warning: {
+    kicker: 'WARNING · NOT FOR EXAMS',
+    text: 'Cue was built for research and used only as a personal assistant and for quiz practice — never in real exams, licensing tests, or graded work. Exam use can void results, restrict eligibility, trigger discipline, revoke credentials, and create criminal or civil liability. You bear full responsibility; the creator and contributors accept none.',
+    link: 'Legal risks & liability',
+  },
   hero: {
     title1: 'The question under your pointer,',
     title2: 'in one quiet action.',

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Check,
@@ -24,7 +25,6 @@ import { useAmbientMotion } from './motion/engine.ts'
 import {
   ApertureFieldCanvas,
   CaptureFieldCanvas,
-  GlobalLineField,
   HeroBackdropCanvas,
   SignalFieldCanvas,
 } from './motion/Scenes.tsx'
@@ -449,6 +449,28 @@ function Header() {
   )
 }
 
+function WarningBanner() {
+  const { c } = useSite()
+  return (
+    <section aria-label={c.warning.kicker} className="relative z-20 border-b border-white/10 bg-[#0b0b0b] text-[#f4f4f1]">
+      <div className="mx-auto flex max-w-[1240px] flex-col gap-2 px-5 py-4 md:flex-row md:items-center md:gap-5 md:px-8">
+        <span className="lp-mono inline-flex shrink-0 items-center gap-2 text-[10px] font-medium tracking-[0.16em] text-white/90">
+          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+          {c.warning.kicker}
+        </span>
+        <p className="min-w-0 flex-1 text-[12px] leading-5 text-white/70">{c.warning.text}</p>
+        <a
+          href="/legal"
+          className="lp-focus inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-white/85 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white"
+        >
+          {c.warning.link}
+          <ArrowRight className="h-3 w-3" />
+        </a>
+      </div>
+    </section>
+  )
+}
+
 const PROVIDERS = ['OpenCode Go', 'OpenCode Zen', 'OpenAI', 'Google', 'Anthropic', 'Custom', 'Ollama', 'LM Studio']
 
 export default function Landing() {
@@ -475,9 +497,9 @@ export default function Landing() {
 
   return (
     <div className="landing-root min-h-screen overflow-x-clip">
-      <GlobalLineField className="lp-global-lines" />
       <div className="lp-scroll-progress" aria-hidden="true" />
       <Header />
+      <WarningBanner />
 
       <main>
         <section className="relative overflow-hidden">
@@ -1213,7 +1235,6 @@ function LegalShell({ kind, children }: { kind: LegalKind; children: ReactNode }
   usePageMeta(`${title} — Cue`, c.meta.legalDescription.replace('{title}', title))
   return (
     <div className="landing-root min-h-screen">
-      <GlobalLineField className="lp-global-lines" />
       <header className="border-b border-black/10">
         <div className="mx-auto flex h-16 max-w-[980px] items-center justify-between gap-3 px-5 md:px-8">
           <a href="/" className="lp-focus flex items-center gap-3 rounded-md">
@@ -1234,6 +1255,7 @@ function LegalShell({ kind, children }: { kind: LegalKind; children: ReactNode }
           </nav>
         </div>
       </header>
+      <WarningBanner />
       <main className="mx-auto max-w-[820px] px-5 py-12 md:px-8 md:py-16">
         <a href="/" className="lp-link-underline inline-flex items-center gap-1.5 text-xs text-black/50">
           {c.legal.back}
