@@ -23,6 +23,8 @@ const ENTRY_OVERHEAD_BYTES: usize = 256;
 const REDACTED: &str = "<redacted>";
 const IMAGE_OMITTED: &str = "<image omitted>";
 const BEARER_REDACTED: &str = "Bearer <redacted>";
+const MAX_ESCAPE_LAYERS: usize = 4;
+const MAX_NESTED_JSON_DEPTH: usize = 4;
 
 const ALLOWED_HEADERS: [&str; 8] = [
     "content-type",
@@ -550,6 +552,31 @@ fn redact_plain(text: &str, secret: Option<&str>) -> String {
     mask_patterns(&base)
 }
 
+fn redact_decoded_layers(raw: &str, secret: Option<&str>) -> Option<String> {
+    let mut current = raw.to_string();
+    let mut changed = false;
+    for layer in 0..MAX_ESCAPE_LAYERS {
+        let redacted = redact_plain(&current, secret);
+        if redacted != current {
+            current = redacted;
+            changed = true;
+        }
+        if layer + 1 == MAX_ESCAPE_LAYERS || !current.as_bytes().contains(&b'\\') {
+            break;
+        }
+        let decoded = decode_json_escapes(&current);
+        if decoded == current {
+            break;
+        }
+        current = decoded;
+    }
+    if changed {
+        Some(current)
+    } else {
+        None
+    }
+}
+
 fn redact_text(text: &str, secret: Option<&str>) -> String {
     let plain = redact_plain(text, secret);
     if !plain.as_bytes().contains(&b'\\') {
@@ -559,14 +586,7 @@ fn redact_text(text: &str, secret: Option<&str>) -> String {
     if !scanned.as_bytes().contains(&b'\\') {
         return scanned;
     }
-    let decoded = decode_json_escapes(&scanned);
-    if decoded != scanned {
-        let redacted = redact_plain(&decoded, secret);
-        if redacted != decoded {
-            return redacted;
-        }
-    }
-    scanned
+    redact_decoded_layers(&scanned, secret).unwrap_or(scanned)
 }
 
 fn redact_json_escaped_strings(text: &str, secret: Option<&str>) -> String {
@@ -602,9 +622,7 @@ fn redact_json_escaped_strings(text: &str, secret: Option<&str>) -> String {
             let token_end = if terminated { j + 1 } else { bytes.len() };
             let raw = &text[quote_start + 1..content_end];
             if raw.as_bytes().contains(&b'\\') {
-                let decoded = decode_json_escapes(raw);
-                let redacted = redact_plain(&decoded, secret);
-                if redacted != decoded {
+                if let Some(redacted) = redact_decoded_layers(raw, secret) {
                     let encoded = encode_json_string_content(&redacted);
                     let buffer = out.get_or_insert_with(|| String::with_capacity(text.len()));
                     buffer.push_str(&text[last..quote_start]);
@@ -878,29 +896,47 @@ fn mask_patterns(text: &str) -> String {
     }
 }
 
-fn data_uri_prefix_len(bytes: &[u8], i: usize) -> Option<usize> {
-    const PREFIX: &[u8] = b"data:image";
-    if i + PREFIX.len() > bytes.len()
-        || !bytes[i..i + PREFIX.len()].eq_ignore_ascii_case(PREFIX)
-    {
+fn escape_matches_ascii(bytes: &[u8], pos: usize, expected: u8) -> Option<usize> {
+    if pos >= bytes.len() {
         return None;
     }
-    let end = i + PREFIX.len();
-    if end < bytes.len() && bytes[end] == b'/' {
-        return Some(PREFIX.len() + 1);
-    }
-    if end < bytes.len() && bytes[end] == b'\\' {
-        if end + 1 < bytes.len() && bytes[end + 1] == b'/' {
-            return Some(PREFIX.len() + 2);
-        }
-        if end + 6 <= bytes.len()
-            && bytes[end + 1].eq_ignore_ascii_case(&b'u')
-            && bytes[end + 2..end + 6].eq_ignore_ascii_case(b"002f")
+    if bytes[pos] == b'\\' {
+        if expected == b'/'
+            && pos + 1 < bytes.len()
+            && bytes[pos + 1] == b'/'
         {
-            return Some(PREFIX.len() + 6);
+            return Some(pos + 2);
         }
+        if pos + 6 <= bytes.len()
+            && bytes[pos + 1].eq_ignore_ascii_case(&b'u')
+            && bytes[pos + 2..pos + 6]
+                .iter()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            if let Ok(hex) = std::str::from_utf8(&bytes[pos + 2..pos + 6]) {
+                if let Ok(code) = u32::from_str_radix(hex, 16) {
+                    if code <= 0x7f && (code as u8).eq_ignore_ascii_case(&expected) {
+                        return Some(pos + 6);
+                    }
+                }
+            }
+        }
+        return None;
     }
-    None
+    if bytes[pos].eq_ignore_ascii_case(&expected) {
+        Some(pos + 1)
+    } else {
+        None
+    }
+}
+
+fn data_uri_prefix_len(bytes: &[u8], i: usize) -> Option<usize> {
+    const PREFIX: &[u8] = b"data:image/";
+    let mut pos = i;
+    for expected in PREFIX.iter().copied() {
+        pos = escape_matches_ascii(bytes, pos, expected)?;
+    }
+    Some(pos - i)
 }
 
 fn contains_data_uri(text: &str) -> bool {
@@ -949,26 +985,21 @@ pub fn omit_images_in_text(text: &str) -> String {
 }
 
 fn sanitize_json_value(value: &mut Value, secret: Option<&str>, omit_images: bool) -> bool {
+    sanitize_json_value_at(value, secret, omit_images, 0)
+}
+
+fn sanitize_json_value_at(
+    value: &mut Value,
+    secret: Option<&str>,
+    omit_images: bool,
+    embed_depth: usize,
+) -> bool {
     match value {
-        Value::String(text) => {
-            let mut changed = false;
-            if omit_images {
-                if let Some(masked) = mask_data_uris(text) {
-                    *text = masked;
-                    changed = true;
-                }
-            }
-            let redacted = redact_text(text, secret);
-            if redacted != *text {
-                *text = redacted;
-                changed = true;
-            }
-            changed
-        }
+        Value::String(text) => sanitize_string_at(text, secret, omit_images, embed_depth),
         Value::Array(items) => {
             let mut changed = false;
             for item in items {
-                changed |= sanitize_json_value(item, secret, omit_images);
+                changed |= sanitize_json_value_at(item, secret, omit_images, embed_depth);
             }
             changed
         }
@@ -987,12 +1018,57 @@ fn sanitize_json_value(value: &mut Value, secret: Option<&str>, omit_images: boo
                 }
             }
             for child in map.values_mut() {
-                changed |= sanitize_json_value(child, secret, omit_images);
+                changed |= sanitize_json_value_at(child, secret, omit_images, embed_depth);
             }
             changed
         }
         _ => false,
     }
+}
+
+fn sanitize_string_at(
+    text: &mut String,
+    secret: Option<&str>,
+    omit_images: bool,
+    embed_depth: usize,
+) -> bool {
+    let mut changed = false;
+    let redacted = redact_text(text, secret);
+    if redacted != *text {
+        *text = redacted;
+        changed = true;
+    }
+    if !omit_images {
+        return changed;
+    }
+    if let Some(masked) = mask_data_uris(text) {
+        *text = masked;
+        changed = true;
+    }
+    let trimmed = text.trim();
+    let is_container = trimmed.starts_with('{') || trimmed.starts_with('[');
+    if embed_depth < MAX_NESTED_JSON_DEPTH && is_container {
+        match serde_json::from_str::<Value>(text) {
+            Ok(mut inner) => {
+                if sanitize_json_value_at(&mut inner, secret, true, embed_depth + 1) {
+                    if let Ok(serialized) = serde_json::to_string(&inner) {
+                        *text = serialized;
+                        changed = true;
+                    }
+                }
+            }
+            Err(_) => {
+                if text_may_have_image(text) {
+                    *text = IMAGE_OMITTED.to_string();
+                    changed = true;
+                }
+            }
+        }
+    } else if text_may_have_image(text) {
+        *text = IMAGE_OMITTED.to_string();
+        changed = true;
+    }
+    changed
 }
 
 pub fn omit_images_from_json(value: &mut Value) {
@@ -1001,23 +1077,29 @@ pub fn omit_images_from_json(value: &mut Value) {
 
 fn has_json_key(text: &str, key: &str) -> bool {
     let bytes = text.as_bytes();
-    let needle = format!("\"{key}\"");
-    let needle = needle.as_bytes();
-    if bytes.len() < needle.len() {
+    let key_bytes = key.as_bytes();
+    if key_bytes.is_empty() || bytes.len() < key_bytes.len() + 2 {
         return false;
     }
-    let mut i = 0usize;
-    while i + needle.len() <= bytes.len() {
-        if &bytes[i..i + needle.len()] == needle {
-            let mut j = i + needle.len();
-            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                j += 1;
+    let mut needle = Vec::with_capacity(key_bytes.len() + 2);
+    for quote in [b'"', b'\''] {
+        needle.clear();
+        needle.push(quote);
+        needle.extend_from_slice(key_bytes);
+        needle.push(quote);
+        let mut i = 0usize;
+        while i + needle.len() <= bytes.len() {
+            if bytes[i..i + needle.len()] == needle[..] {
+                let mut j = i + needle.len();
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b':' {
+                    return true;
+                }
             }
-            if j < bytes.len() && bytes[j] == b':' {
-                return true;
-            }
+            i += 1;
         }
-        i += 1;
     }
     false
 }
@@ -1031,7 +1113,7 @@ fn contains_ci_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 fn has_image_marker(text: &str) -> bool {
-    if !text.contains('"') {
+    if !text.contains('"') && !text.contains('\'') {
         return false;
     }
     const KEYS: [&str; 6] = [
@@ -1045,19 +1127,20 @@ fn has_image_marker(text: &str) -> bool {
     if KEYS.iter().any(|key| has_json_key(text, key)) {
         return true;
     }
-    contains_ci_bytes(text.as_bytes(), b"\"base64\"")
+    let bytes = text.as_bytes();
+    contains_ci_bytes(bytes, b"\"base64\"") || contains_ci_bytes(bytes, b"'base64'")
 }
 
-fn has_nonempty_data_value(text: &str) -> bool {
-    const NEEDLE: &[u8] = b"\"data\"";
+fn has_nonempty_data_value_for_quote(text: &str, quote: u8) -> bool {
     let bytes = text.as_bytes();
-    if bytes.len() < NEEDLE.len() {
+    let needle = [quote, b'd', b'a', b't', b'a', quote];
+    if bytes.len() < needle.len() {
         return false;
     }
     let mut i = 0usize;
-    while i + NEEDLE.len() <= bytes.len() {
-        if &bytes[i..i + NEEDLE.len()] == NEEDLE {
-            let mut j = i + NEEDLE.len();
+    while i + needle.len() <= bytes.len() {
+        if bytes[i..i + needle.len()] == needle[..] {
+            let mut j = i + needle.len();
             while j < bytes.len() && bytes[j].is_ascii_whitespace() {
                 j += 1;
             }
@@ -1066,7 +1149,8 @@ fn has_nonempty_data_value(text: &str) -> bool {
                 while j < bytes.len() && bytes[j].is_ascii_whitespace() {
                     j += 1;
                 }
-                if j < bytes.len() && bytes[j] == b'"' {
+                if j < bytes.len() && (bytes[j] == b'"' || bytes[j] == b'\'') {
+                    let value_quote = bytes[j];
                     let start = j + 1;
                     let mut k = start;
                     let mut escaped = false;
@@ -1082,7 +1166,7 @@ fn has_nonempty_data_value(text: &str) -> bool {
                             k += 1;
                             continue;
                         }
-                        if b == b'"' {
+                        if b == value_quote {
                             break;
                         }
                         k += 1;
@@ -1099,8 +1183,37 @@ fn has_nonempty_data_value(text: &str) -> bool {
     false
 }
 
-fn unparseable_may_have_image(text: &str) -> bool {
-    has_image_marker(text) || has_nonempty_data_value(text)
+fn has_nonempty_data_value(text: &str) -> bool {
+    has_nonempty_data_value_for_quote(text, b'"')
+        || has_nonempty_data_value_for_quote(text, b'\'')
+}
+
+fn variant_may_have_image(text: &str) -> bool {
+    contains_data_uri(text) || has_image_marker(text) || has_nonempty_data_value(text)
+}
+
+fn text_may_have_image(text: &str) -> bool {
+    if variant_may_have_image(text) {
+        return true;
+    }
+    if !text.as_bytes().contains(&b'\\') {
+        return false;
+    }
+    let mut current = text.to_string();
+    for _ in 1..MAX_ESCAPE_LAYERS {
+        let decoded = decode_json_escapes(&current);
+        if decoded == current {
+            break;
+        }
+        current = decoded;
+        if variant_may_have_image(&current) {
+            return true;
+        }
+        if !current.as_bytes().contains(&b'\\') {
+            break;
+        }
+    }
+    false
 }
 
 fn scrub_images_body(text: &str, secret: Option<&str>) -> String {
@@ -1113,19 +1226,25 @@ fn scrub_images_body(text: &str, secret: Option<&str>) -> String {
         }
         return masked;
     }
-    if unparseable_may_have_image(&masked) {
+    if text_may_have_image(&masked) {
         return IMAGE_OMITTED.to_string();
     }
     match secret {
-        Some(secret) => redact_json_escaped_strings(&masked, Some(secret)),
+        Some(secret) => redact_text(&masked, Some(secret)),
         None => masked,
     }
 }
 
 fn value_has_image(value: &Value) -> bool {
+    value_has_image_at(value, 0)
+}
+
+fn value_has_image_at(value: &Value, embed_depth: usize) -> bool {
     match value {
-        Value::String(text) => contains_data_uri(text),
-        Value::Array(items) => items.iter().any(value_has_image),
+        Value::String(text) => string_has_image(text, embed_depth),
+        Value::Array(items) => items
+            .iter()
+            .any(|item| value_has_image_at(item, embed_depth)),
         Value::Object(map) => {
             for key in ["source", "inline_data", "inlineData"] {
                 if let Some(Value::Object(obj)) = map.get(key) {
@@ -1136,10 +1255,28 @@ fn value_has_image(value: &Value) -> bool {
                     }
                 }
             }
-            map.values().any(value_has_image)
+            map.values()
+                .any(|child| value_has_image_at(child, embed_depth))
         }
         _ => false,
     }
+}
+
+fn string_has_image(text: &str, embed_depth: usize) -> bool {
+    if contains_data_uri(text) {
+        return true;
+    }
+    let trimmed = text.trim();
+    if embed_depth < MAX_NESTED_JSON_DEPTH
+        && (trimmed.starts_with('{') || trimmed.starts_with('['))
+    {
+        if let Ok(inner) = serde_json::from_str::<Value>(trimmed) {
+            if value_has_image_at(&inner, embed_depth + 1) {
+                return true;
+            }
+        }
+    }
+    text_may_have_image(text)
 }
 
 fn body_has_image(text: Option<&str>) -> bool {
@@ -1150,11 +1287,11 @@ fn body_has_image(text: Option<&str>) -> bool {
         return true;
     }
     if let Ok(value) = serde_json::from_str::<Value>(text) {
-        if value_has_image(&value) {
+        if value_has_image_at(&value, 0) {
             return true;
         }
     }
-    has_image_marker(text) && has_nonempty_data_value(text)
+    text_may_have_image(text)
 }
 
 #[cfg(test)]
@@ -2307,5 +2444,312 @@ mod tests {
         let serialized = serde_json::to_string(&snap).unwrap();
         assert!(!serialized.contains("SENTINEL"));
         assert!(!serialized.contains("KEY-123456"));
+    }
+
+    #[test]
+    fn escaped_marker_keys_and_nested_json_images_scrubbed_and_counted() {
+        let nested_body = |i: usize| {
+            let inner = format!(
+                "{{\"source\":{{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"QUJDREVGRw=={}\"}}}}",
+                i
+            );
+            serde_json::json!({"tool_input": inner, "n": i}).to_string()
+        };
+        let trace = Trace::with_limits(100, MAX_TOTAL_BYTES, 4096, 1024, 2);
+        trace.set_options(true, true, 30);
+        for i in 0..3 {
+            trace.record(
+                req("generate", "custom", Some(nested_body(i))),
+                outcome(None),
+            );
+        }
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        assert_eq!(
+            snap.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![3, 2]
+        );
+        assert!(snap.entries.iter().all(|e| e.image_included));
+        trace.set_options(true, false, 30);
+        let snap = trace.snapshot();
+        for e in &snap.entries {
+            assert!(!e.image_included);
+            let rb = e.request_body.as_deref().unwrap();
+            assert!(rb.contains("tool_input"));
+            assert!(rb.contains("<image omitted>"));
+            assert!(!rb.contains("QUJDREVGRw"));
+        }
+        assert!(!serde_json::to_string(&snap)
+            .unwrap()
+            .contains("QUJDREVGRw"));
+
+        let off = Trace::new();
+        off.set_options(true, false, 30);
+        off.record(
+            req("generate", "custom", Some(nested_body(9))),
+            outcome(Some(nested_body(10))),
+        );
+        let snap = off.snapshot();
+        let e = &snap.entries[0];
+        assert!(!e.image_included);
+        for body in [
+            e.request_body.as_deref().unwrap(),
+            e.response_body.as_deref().unwrap(),
+        ] {
+            assert!(body.contains("tool_input"));
+            assert!(body.contains("<image omitted>"));
+            assert!(!body.contains("QUJDREVGRw"));
+        }
+        assert!(!serde_json::to_string(&snap)
+            .unwrap()
+            .contains("QUJDREVGRw"));
+
+        let trace = Trace::with_limits(100, MAX_TOTAL_BYTES, 128, 256, 2);
+        trace.set_options(true, true, 30);
+        let b64 = "QUJD".repeat(400);
+        let escaped_keys = format!(
+            "{{\"\\u0073ource\":{{\"type\":\"base64\",\"\\u0064ata\":\"{b64}\"}}}}"
+        );
+        let escaped_nested = format!(r#"prefix {{\"source\":{{\"data\":\"{b64}\"}}}}"#);
+        let short_escaped_nested = r#"upstream {\"source\":{\"data\":\"R09PR0xEQVRB\"}}"#;
+        trace.record(
+            req("generate", "custom", Some(escaped_keys.clone())),
+            outcome(Some(escaped_nested.clone())),
+        );
+        trace.record(
+            req("generate", "custom", Some(short_escaped_nested.into())),
+            outcome(None),
+        );
+        trace.record(
+            req("generate", "custom", Some(escaped_nested.clone())),
+            outcome(Some(escaped_keys.clone())),
+        );
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        assert_eq!(
+            snap.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![3, 2]
+        );
+        assert!(snap.entries.iter().all(|e| e.image_included));
+        assert!(snap.entries.iter().any(|e| !e.request_truncated));
+        trace.set_options(true, false, 30);
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        for e in &snap.entries {
+            assert!(!e.image_included);
+            for body in [
+                e.request_body.as_deref(),
+                e.response_body.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(body.len() <= 128);
+                assert_eq!(body, "<image omitted>");
+            }
+        }
+        let serialized = serde_json::to_string(&snap).unwrap();
+        for leaked in ["QUJD", "R09PR0xEQVRB", "base64"] {
+            assert!(!serialized.contains(leaked), "leaked {leaked}: {serialized}");
+        }
+    }
+
+    #[test]
+    fn escaped_data_uris_and_single_quoted_source_data_scrubbed() {
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        let uri_escaped_a = "data:im\\u0061ge/png;base64,QUJDREVGRw==";
+        let uri_escaped_b = "data\\u003aimage/png;base64,R09PR0xEQVRB";
+        let json_body = format!(
+            r#"{{"a":"{}","b":"{}"}}"#,
+            "data:im\\u0061ge/png;base64,SU5MSU5F",
+            "data\\u003aimage/png;base64,Qk9EWQ=="
+        );
+        trace.record(
+            TraceRequest {
+                kind: "generate",
+                preset: "custom".into(),
+                model: "model-1".into(),
+                api: "chat".into(),
+                method: "POST",
+                url: format!("https://api.example.com/v1/{uri_escaped_a}/messages?k=v"),
+                headers: vec![
+                    ("User-Agent".into(), format!("ua {uri_escaped_a}")),
+                    ("Accept".into(), format!("acc {uri_escaped_b}")),
+                ],
+                body: Some(json_body.clone()),
+                secret: None,
+            },
+            TraceOutcome {
+                status: Some(200),
+                response_body: Some(json_body),
+                error: Some(format!("err {uri_escaped_a} {uri_escaped_b}")),
+                truncated: false,
+            },
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert_eq!(e.url, "https://api.example.com/v1/<image omitted>");
+        assert_eq!(
+            header_value(&e.request_headers, "user-agent"),
+            Some("ua <image omitted>")
+        );
+        assert_eq!(
+            header_value(&e.request_headers, "accept"),
+            Some("acc <image omitted>")
+        );
+        assert_eq!(
+            e.error.as_deref(),
+            Some("err <image omitted> <image omitted>")
+        );
+        for body in [
+            e.request_body.as_deref().unwrap(),
+            e.response_body.as_deref().unwrap(),
+        ] {
+            assert!(body.contains("<image omitted>"));
+            assert!(!body.contains("data:image"));
+            assert!(!body.contains("SU5MSU5F"));
+            assert!(!body.contains("Qk9EWQ"));
+        }
+        let serialized = serde_json::to_string(&snap).unwrap();
+        for leaked in [
+            "data:image",
+            "QUJDREVGRw",
+            "R09PR0xEQVRB",
+            "SU5MSU5F",
+            "Qk9EWQ",
+        ] {
+            assert!(!serialized.contains(leaked), "leaked {leaked}: {serialized}");
+        }
+
+        let single = "{'source': {'data': 'QUJDREVGRw=='}}";
+        trace.record(
+            TraceRequest {
+                kind: "generate",
+                preset: "custom".into(),
+                model: "model-1".into(),
+                api: "chat".into(),
+                method: "POST",
+                url: "https://api.example.com/v1/chat".into(),
+                headers: vec![
+                    ("User-Agent".into(), format!("ua {single}")),
+                    ("Accept".into(), format!("acc {single}")),
+                ],
+                body: Some(single.to_string()),
+                secret: None,
+            },
+            TraceOutcome {
+                status: Some(400),
+                response_body: Some(single.to_string()),
+                error: Some(format!("upstream said {single}")),
+                truncated: false,
+            },
+        );
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        let e = &snap.entries[0];
+        assert_eq!(e.request_body.as_deref(), Some("<image omitted>"));
+        assert_eq!(e.response_body.as_deref(), Some("<image omitted>"));
+        assert_eq!(e.error.as_deref(), Some("<image omitted>"));
+        assert_eq!(
+            header_value(&e.request_headers, "user-agent"),
+            Some("<image omitted>")
+        );
+        assert_eq!(
+            header_value(&e.request_headers, "accept"),
+            Some("<image omitted>")
+        );
+        assert!(!e.image_included);
+        assert!(!serde_json::to_string(&snap)
+            .unwrap()
+            .contains("QUJDREVGRw"));
+
+        let on = Trace::with_limits(
+            100,
+            MAX_TOTAL_BYTES,
+            MAX_BODY_BYTES,
+            MAX_SCREENSHOT_BODY_BYTES,
+            1,
+        );
+        on.set_options(true, true, 30);
+        let json_escaped_uri_body =
+            r#"{"a":"data:im\u0061ge/png;base64,SU5MSU5F"}"#.to_string();
+        let sse_escaped_uri_body =
+            r#"data: {"a":"data\u003aimage/png;base64,Qk9EWQ=="}"#.to_string();
+        on.record(
+            req(
+                "generate",
+                "custom",
+                Some(json_escaped_uri_body.clone()),
+            ),
+            outcome(Some(sse_escaped_uri_body.clone())),
+        );
+        on.record(
+            req("stream", "custom", Some(sse_escaped_uri_body)),
+            outcome(None),
+        );
+        let snap = on.snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        assert!(snap.entries[0].image_included);
+        assert_eq!(snap.entries[0].seq, 2);
+        on.set_options(true, false, 30);
+        let snap = on.snapshot();
+        assert!(!snap.entries[0].image_included);
+        let serialized = serde_json::to_string(&snap).unwrap();
+        for leaked in ["SU5MSU5F", "Qk9EWQ", "data:image"] {
+            assert!(!serialized.contains(leaked), "leaked {leaked}: {serialized}");
+        }
+    }
+
+    #[test]
+    fn double_escaped_secrets_and_nested_json_strings_redacted() {
+        let secret = "SECRET-TOKEN-123456";
+        let nested_inner = "{\"api\":\"\\u0053ECRET-TOKEN-123456\",\"tok\":\"\\u0073k-abc123\",\"plain\":\"SECRET-TOKEN-123456\"}";
+        let outer = serde_json::json!({"tool_input": nested_inner}).to_string();
+        let plain_inner = r#"{"secret":"SECRET-TOKEN-123456","tok":"sk-abc123"}"#;
+        let plain_outer = serde_json::json!({"tool_input": plain_inner}).to_string();
+        for include_screenshots in [false, true] {
+            let trace = Trace::new();
+            trace.set_options(true, include_screenshots, 30);
+            let mut request = req("generate", "custom", Some(outer.clone()));
+            request.secret = Some(secret.to_string());
+            trace.record(request, outcome(Some(plain_outer.clone())));
+            let snap = trace.snapshot();
+            let e = &snap.entries[0];
+            for body in [
+                e.request_body.as_deref().unwrap(),
+                e.response_body.as_deref().unwrap(),
+            ] {
+                assert!(!body.contains(secret));
+                assert!(!body.contains("abc123"));
+                assert!(!body.contains("\\u0053ECRET"));
+                assert!(body.contains("<redacted>"));
+            }
+            let serialized = serde_json::to_string(&snap).unwrap();
+            assert!(!serialized.contains(secret));
+            assert!(!serialized.contains("abc123"));
+        }
+
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        let sse_double =
+            r#"data: {"api":"\\u0053ECRET-TOKEN-123456","tok":"\\u0073k-abc123"}"#;
+        let unquoted_double = r#"err \\u0053ECRET-TOKEN-123456 \\u0073k-abc123"#;
+        for response in [sse_double, unquoted_double] {
+            let mut request = req("stream", "custom", None);
+            request.secret = Some(secret.to_string());
+            trace.record(request, outcome(Some(response.to_string())));
+        }
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        for e in &snap.entries {
+            let body = e.response_body.as_deref().unwrap();
+            assert!(!body.contains(secret));
+            assert!(!body.contains("abc123"));
+            assert!(body.contains("<redacted>"));
+        }
+        let serialized = serde_json::to_string(&snap).unwrap();
+        assert!(!serialized.contains(secret));
+        assert!(!serialized.contains("abc123"));
     }
 }
