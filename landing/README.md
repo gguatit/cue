@@ -2,6 +2,8 @@
 
 Cue 소개·다운로드 랜딩 페이지입니다. Cloudflare Worker 정적 자산으로 `https://cue.neikos.kr`에 배포합니다.
 
+라이선스: PolyForm Noncommercial 1.0.0(비상업·판매 금지). 이전 버전은 MIT License입니다.
+
 - `/`: Cue 소개·다운로드 랜딩
 - `/privacy`, `/terms`, `/legal`: 개인정보·이용약관·법적 위험 안내
 - 테스트 사이트는 별도 Worker `cue-test-lab`의 `https://cue-lab.neikos.kr`입니다.

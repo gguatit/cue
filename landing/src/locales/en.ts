@@ -4,7 +4,7 @@ export const en: SiteCopy = {
   meta: {
     title: 'Cue — the question under your pointer, in one quiet action',
     description:
-      'Cue is a local-first Windows desktop app that captures the question under your pointer, asks the vision AI you connected, and shows the answer through an overlay, tray icon, keyboard LED, screen brightness, or Cue Air. v{version}, MIT License.',
+      'Cue is a local-first Windows desktop app that captures the question under your pointer, asks the vision AI you connected, and shows the answer through an overlay, tray icon, keyboard LED, screen brightness, or Cue Air. v{version}, PolyForm Noncommercial 1.0.0.',
     legalDescription:
       'Cue {title}. Cue is a local-first Windows desktop app with no server, account, or telemetry.',
   },
@@ -139,7 +139,7 @@ export const en: SiteCopy = {
       ['Use in most exams is prohibited.', 'Using Cue in exams, licensing tests, or coursework can lead to exam invalidation, grade or credential cancellation, discipline, and criminal or civil liability. Use it only where allowed.'],
       ['Undetectability is not guaranteed.', 'Supervised environments can inspect processes, services, window lists, webcams, screen sharing, and network traces.'],
       ['AI answers can be wrong.', 'Even vision-capable models can be wrong depending on the question, image quality, and language. Final verification is the user’s responsibility.'],
-      ['Costs and hardware are separate.', 'The app is free under MIT, but external AI APIs require their own plans and keys. Local AI is free but may be slow or lack vision depending on your PC and model.'],
+      ['Costs and hardware are separate.', 'The app is source-available under PolyForm Noncommercial 1.0.0 for noncommercial use; commercial use, resale, and paid distribution are prohibited. External AI APIs require their own plans and keys. Local AI is free but may be slow or lack vision depending on your PC and model.'],
       ['The scope is intentionally narrow.', 'Windows only, with no OCR text mode, multi-question batch solving, follow-up questions, or mobile app. It will not work perfectly in every app or environment.'],
       ['Protection is best effort.', 'Administrator rights, Group Policy, kernel-level tools, and hardware capture devices cannot be blocked.'],
     ],
@@ -160,7 +160,7 @@ export const en: SiteCopy = {
       'Keys are never included in logs, backups, or profiles',
       'Local-only mode blocks every non-loopback request',
       'Only signed GitHub Releases updates are used',
-      'MIT-licensed open source — inspect it yourself',
+      'Source-available under PolyForm Noncommercial 1.0.0 — inspect it yourself',
     ],
     link: 'Read the privacy policy',
     flow: [
@@ -189,7 +189,7 @@ export const en: SiteCopy = {
       ['Answer language', 'Auto · 한국어 · English · 日本語 · 简体中文 · Русский'],
       ['UI language', '한국어 · English · 日本語 · 简体中文 · Русский'],
       ['Updates', 'Signed GitHub Releases verification · auto-check optional'],
-      ['License', 'MIT License'],
+      ['License', 'PolyForm Noncommercial 1.0.0 (earlier versions MIT)'],
     ],
     links: ['Architecture', 'AI harness', 'Provider compatibility'],
   },
@@ -218,7 +218,7 @@ export const en: SiteCopy = {
   faq: {
     title: 'Frequently asked questions.',
     items: [
-      ['Is it completely free?', 'The Cue app is free and open source under MIT. There is no server, account, or subscription. External AI providers such as OpenAI, Google, Anthropic, and OpenCode require their own plans and API keys, paid directly to those providers. Local AI such as Ollama and LM Studio has no separate API cost, but speed and quality depend on your PC and model.'],
+      ['Is it completely free?', 'The Cue app is free for personal and noncommercial use under PolyForm Noncommercial 1.0.0; commercial use, resale, and paid distribution are prohibited. There is no server, account, or subscription. External AI providers such as OpenAI, Google, Anthropic, and OpenCode require their own plans and API keys, paid directly to those providers. Local AI such as Ollama and LM Studio has no separate API cost, but speed and quality depend on your PC and model.'],
       ['Where are API keys stored?', 'API keys are stored only in Windows Credential Manager. They are not included in settings backup JSON, profiles, logs, or history. Screenshots go only to the AI provider you configured or to loopback local AI; no Cue server exists.'],
       ['Can I use it in exams?', 'No. Cue is generally prohibited in exams, licensing tests, and coursework. Using it can lead to exam invalidation, grade or credential cancellation, discipline, and criminal or civil liability. Cue does not guarantee undetectability. Use it only in exams where it is allowed. See the legal risk notes for details.'],
       ['Can I see answers on my phone?', 'Enable Cue Air in the Lab and the PC creates a temporary local server and QR code. A phone on the same Wi-Fi sees only the latest answer. There is no account, cloud, or history, and the server stops when the feature is disabled or Cue quits. It uses local HTTP, so do not share the QR code.'],
@@ -244,7 +244,7 @@ export const en: SiteCopy = {
     terms: 'Terms of use',
     legalRisk: 'Legal risk notes',
     security: 'Security policy',
-    copyright: '© 2026 kalpha (Jae-young Choi). MIT License. Cue must not be used to violate exam rules.',
+    copyright: '© 2026 kalpha (Jae-young Choi). PolyForm Noncommercial 1.0.0. Cue must not be used to violate exam rules.',
     noCookies: 'This site uses no cookies or analytics.',
   },
   legal: {
@@ -256,7 +256,7 @@ export const en: SiteCopy = {
     nav: { privacy: 'Privacy', terms: 'Terms', legal: 'Legal risk' },
     back: '← Back to Cue home',
     updated: 'Last updated: December 27, 2026',
-    footer: '© 2026 kalpha (Jae-young Choi) · MIT License',
+    footer: '© 2026 kalpha (Jae-young Choi) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {
@@ -311,13 +311,13 @@ export const en: SiteCopy = {
       {
         title: '1. Scope',
         blocks: [
-          { kind: 'p', text: 'These terms apply to the Windows desktop app Cue and this landing website provided by kalpha (Jae-young Choi). By downloading, installing, or using Cue, you are deemed to have read and agreed to these terms, the MIT License, and the documents in the repository.' },
+          { kind: 'p', text: 'These terms apply to the Windows desktop app Cue and this landing website provided by kalpha (Jae-young Choi). By downloading, installing, or using Cue, you are deemed to have read and agreed to these terms, the PolyForm Noncommercial License 1.0.0, and the documents in the repository.' },
         ],
       },
       {
         title: '2. License and warranty disclaimer',
         blocks: [
-          { kind: 'p', text: 'Cue source code is provided under the MIT License. The app and website are provided “AS IS”, without express or implied warranties of merchantability, fitness for a particular purpose, non-infringement, error-free or uninterrupted operation, or accuracy.' },
+          { kind: 'p', text: 'Cue source code is provided under the PolyForm Noncommercial License 1.0.0. Earlier versions (1.6.3 and earlier) are provided under the MIT License. Commercial use, resale, and paid distribution are prohibited. The app and website are provided “AS IS”, without express or implied warranties of merchantability, fitness for a particular purpose, non-infringement, error-free or uninterrupted operation, or accuracy.' },
         ],
       },
       {
@@ -344,6 +344,7 @@ export const en: SiteCopy = {
               'Use another person’s API key, account, or device without permission',
               'Use Cue for unlawful or harmful purposes or to infringe the rights of others',
               'Capture or transmit screens that infringe third-party copyright, privacy, or confidential information without authorization',
+              'Sell, resell, paid-distribute, or paid-host Cue or derivative works',
             ],
           },
         ],
@@ -422,7 +423,7 @@ export const en: SiteCopy = {
               'Undetectability is not guaranteed. Proctoring tools, screen sharing, webcams, and invigilators can inspect processes, services, window lists, LEDs, brightness, and execution traces.',
               'Locally stored records such as answer history, error logs, and settings can become evidence in seizure, submission, or forensics.',
               'For overseas exams, the laws of that country and the exam provider’s rules apply.',
-              'Cue is provided under MIT without warranty, but that does not exempt users from criminal, administrative, or rule-based liability.',
+              'Cue is provided under PolyForm Noncommercial 1.0.0 without warranty, but that does not exempt users from criminal, administrative, or rule-based liability.',
             ],
           },
         ],

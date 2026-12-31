@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [AI harness](docs/AI_HARNESS.md) · [Ideas and decisions](docs/IDEAS.md) · [Changelog](docs/CHANGELOG.md)
 
-Current version **1.6.3** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT License
+Current version **1.6.3** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · PolyForm Noncommercial 1.0.0
 
 Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)
 
@@ -412,7 +412,7 @@ The project avoids new JavaScript dependencies. See [AGENTS.md](AGENTS.md).
 
 ## License and credits
 
-MIT License. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
+PolyForm Noncommercial License 1.0.0. Earlier versions (1.6.3 and earlier) are provided under the MIT License (`LICENSE-MIT`). Commercial use, resale, and paid distribution are prohibited. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
 
 - Tauri 2, React 19, Vite, Tailwind CSS, Motion, Rust.
 - AI providers and models are subject to their own terms.
@@ -428,7 +428,7 @@ MIT License. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://
 
 ## Limitation of liability and disclaimer
 
-- **Cue is open-source software provided "AS IS".** The author and distributor do not warrant that Cue complies with the rules or laws of any particular exam, institution, or country.
+- **Cue is source-available software provided "AS IS".** The author and distributor do not warrant that Cue complies with the rules or laws of any particular exam, institution, or country.
 - **You are solely responsible for how you use Cue and for the consequences.** You are responsible for checking the relevant rules before use and for deciding whether to use Cue in an exam, assessment, or assignment.
 - **The author and distributor accept no liability.** To the maximum extent permitted by law, the author and distributor are not liable for any exam voiding, removal, grade or pass revocation, qualification cancellation, discipline, eligibility restriction, criminal penalty, civil damages, or other direct or indirect loss or legal dispute arising from using, failing to use, or misusing Cue.
 - **Check the latest rules**: rules vary by country, institution, and exam and may change. Check the latest rules and applicable law directly before use.

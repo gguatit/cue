@@ -40,6 +40,7 @@ Windows 10/11 x64 전용 시험 보조 데스크톱 앱. React 19 + Vite + Tailw
 - 오류: Rust는 문자열 코드(`no_key`, `busy`, `http_401`, `config`, `defender` …)로 반환하고 `src/i18n.ts::ERRORS`에서 en/ko로 매핑한다. **새 오류 코드는 반드시 `ERRORS`에 쌍으로 추가** — 없으면 raw 코드가 UI에 노출된다.
 - NSIS 훅: `src-tauri/windows/hooks.nsh`. 설치/제거 시 Run 키·예약 작업·서비스·ProgramData 정리를 유지한다. 업데이트는 `/UPDATE`라 `PREUNINSTALL`/`POSTUNINSTALL`은 실행되지 않고 `PREINSTALL`/`POSTINSTALL`만 실행된다. `POSTINSTALL`의 `--admin-prepare` 실패는 업데이트 모드에서 `admin-prepare.failed` 마커로 남긴다.
 - 문서: 사용법 `README.md`·`README.en.md`·`README.ja.md`·`README.zh-CN.md`·`README.ru.md`, 기여 안내 `CONTRIBUTING.md`, 랜딩 안내 `landing/README.md`, Test Lab 안내 `site/README.md`, 아키텍처 `docs/ARCHITECTURE.md`, AI 하네스·시스템 프롬프트 `docs/AI_HARNESS.md`, 아이디어·결정 `docs/IDEAS.md`, 변경 기록 `docs/CHANGELOG.md`, AI 파라미터 프리셋 `docs/AI_PARAMETER_PRESETS.md`, 릴리즈 체크리스트 `docs/RELEASE_CHECKLIST.md`, 공급자 호환성 `docs/PROVIDER_COMPATIBILITY.md`, 제외 범위 `docs/OUT_OF_SCOPE.md`, 시험 부정행위 법적 위험 `docs/LEGAL_RISKS.md`.
+- 라이선스: 새 버전은 `LICENSE`의 PolyForm Noncommercial 1.0.0(비상업·판매 금지), 1.6.3 이하는 `LICENSE-MIT`의 MIT License로 제공한다. 문서·랜딩·앱 정보 화면의 라이선스 표기를 함께 유지한다.
 - 기능 제안·계획 전에 `docs/OUT_OF_SCOPE.md`를 읽고, 사용자가 방향을 바꾸지 않은 제외 항목을 다시 제안하지 않는다.
 
 ## 불변식

@@ -508,7 +508,7 @@ export default function Landing() {
           <div className="relative z-10 mx-auto grid max-w-[1240px] gap-12 px-5 pb-16 pt-14 md:px-8 md:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-14 lg:pb-24">
             <Reveal>
               <p className="lp-mono text-[10px] font-medium tracking-[0.18em] text-black/50">
-                {`WINDOWS 10/11 x64 · v${release.version} · MIT LICENSE`}
+                {`WINDOWS 10/11 x64 · v${release.version} · POLYFORM NONCOMMERCIAL 1.0.0`}
               </p>
               <h1 className="mt-6 max-w-[680px] text-[clamp(2.75rem,4.4vw,4.35rem)] font-semibold leading-[1.06] tracking-[-0.065em]">
                 {c.hero.title1}
@@ -1099,7 +1099,7 @@ export default function Landing() {
               </a>
               <p className="mt-4 max-w-[300px] text-sm leading-6 text-white/45">{c.footer.tagline}</p>
               <p className="mt-5 lp-mono text-[9px] tracking-[0.12em] text-white/30">
-                {`WINDOWS 10/11 x64 · MIT LICENSE · v${release.version}`}
+                {`WINDOWS 10/11 x64 · POLYFORM NONCOMMERCIAL 1.0.0 · v${release.version}`}
               </p>
             </div>
             <div>

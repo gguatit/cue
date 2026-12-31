@@ -4,7 +4,7 @@ export const zhCN: SiteCopy = {
   meta: {
     title: 'Cue — 指针下的问题，一次安静的操作',
     description:
-      'Cue 是一款本地优先的 Windows 桌面应用：捕获指针下方的问题，发送给你连接的视觉 AI，并通过悬浮层、托盘、键盘 LED、屏幕亮度或 Cue Air 显示答案。v{version}，MIT License。',
+      'Cue 是一款本地优先的 Windows 桌面应用：捕获指针下方的问题，发送给你连接的视觉 AI，并通过悬浮层、托盘、键盘 LED、屏幕亮度或 Cue Air 显示答案。v{version}，PolyForm Noncommercial 1.0.0。',
     legalDescription:
       'Cue {title}。Cue 是本地优先的 Windows 桌面应用，没有服务器、账号或遥测。',
   },
@@ -136,7 +136,7 @@ export const zhCN: SiteCopy = {
       ['大多数考试禁止使用。', '在考试、资格考试或作业中使用可能导致考试无效、成绩或资格取消、处分以及刑事或民事责任。请仅在允许的考试中使用。'],
       ['不保证无法被检测。', '监考环境可能检查进程、服务、窗口列表、摄像头、屏幕共享和网络痕迹。'],
       ['AI 答案可能出错。', '即使支持视觉的模型也可能因题目、图像质量或语言而出错。最终核实由用户负责。'],
-      ['费用和硬件另计。', '应用是免费的 MIT 开源项目，但外部 AI API 需要各自的套餐和密钥。本地 AI 免费，但速度和视觉支持取决于电脑性能和模型。'],
+      ['费用和硬件另计。', '应用基于 PolyForm Noncommercial 1.0.0，仅限个人和非商业用途免费使用；禁止商业使用、转售和收费分发。外部 AI API 需要各自的套餐和密钥。本地 AI 免费，但速度和视觉支持取决于电脑性能和模型。'],
       ['范围有意保持狭窄。', '仅支持 Windows，没有 OCR 文本模式、多题批量解答、追问或移动应用。无法在所有应用和环境中完美运行。'],
       ['保护功能是尽力而为。', '无法阻止管理员权限、组策略、内核级工具和硬件采集设备。'],
     ],
@@ -157,7 +157,7 @@ export const zhCN: SiteCopy = {
       '日志、设置备份和配置中不包含密钥',
       '仅本地模式阻止所有非回环请求',
       '只使用经过签名的 GitHub Releases 更新',
-      'MIT 开源 — 可自行验证',
+      '源码公开（PolyForm Noncommercial 1.0.0）— 可自行验证',
     ],
     link: '阅读隐私政策',
     flow: [
@@ -186,7 +186,7 @@ export const zhCN: SiteCopy = {
       ['回答语言', '自动 · 한국어 · English · 日本語 · 简体中文 · Русский'],
       ['界面语言', '한국어 · English · 日本語 · 简体中文 · Русский'],
       ['更新', 'GitHub Releases 签名验证 · 自动检查可选'],
-      ['许可证', 'MIT License'],
+      ['许可证', 'PolyForm Noncommercial 1.0.0（早期版本为 MIT）'],
     ],
     links: ['架构文档', 'AI 工具链文档', '提供商兼容性'],
   },
@@ -215,7 +215,7 @@ export const zhCN: SiteCopy = {
   faq: {
     title: '常见问题。',
     items: [
-      ['完全免费吗？', 'Cue 应用是基于 MIT 许可证的免费开源软件，没有服务器、账号或订阅。但 OpenAI、Google、Anthropic、OpenCode 等外部 AI 提供商需要各自的套餐和 API 密钥，费用由用户直接支付给提供商。Ollama、LM Studio 等本地 AI 无需额外 API 费用，但速度和质量取决于电脑性能和模型。'],
+      ['完全免费吗？', 'Cue 应用基于 PolyForm Noncommercial 1.0.0，对个人和非商业用途免费；禁止商业使用、销售和收费分发。没有服务器、账号或订阅。但 OpenAI、Google、Anthropic、OpenCode 等外部 AI 提供商需要各自的套餐和 API 密钥，费用由用户直接支付给提供商。Ollama、LM Studio 等本地 AI 无需额外 API 费用，但速度和质量取决于电脑性能和模型。'],
       ['API 密钥保存在哪里？', 'API 密钥只保存在 Windows 凭据管理器，不会包含在设置备份 JSON、配置、日志或历史中。屏幕捕获只发送给你配置的 AI 提供商或回环本地 AI，不存在 Cue 服务器。'],
       ['可以在考试中使用吗？', '不可以。Cue 通常在考试、资格考试和作业中被禁止使用。使用可能导致考试无效、成绩或资格取消、处分以及刑事或民事责任。Cue 不保证无法被检测。请仅在允许的考试中使用。详情请查看法律风险说明。'],
       ['可以在手机上看答案吗？', '在实验室开启 Cue Air 后，电脑会创建临时本地服务器和二维码。同一 Wi-Fi 的手机只能看到最新一条答案。没有账号、云端或历史，关闭功能或退出应用后服务器停止。因为是本地 HTTP，请勿分享二维码。'],
@@ -241,7 +241,7 @@ export const zhCN: SiteCopy = {
     terms: '使用条款',
     legalRisk: '法律风险说明',
     security: '安全策略',
-    copyright: '© 2026 kalpha (최재영). MIT License. 不得将 Cue 用于违反考试规则的行为。',
+    copyright: '© 2026 kalpha (최재영). PolyForm Noncommercial 1.0.0. 不得将 Cue 用于违反考试规则的行为。',
     noCookies: '本站不使用 Cookie 或分析工具。',
   },
   legal: {
@@ -253,7 +253,7 @@ export const zhCN: SiteCopy = {
     nav: { privacy: '隐私', terms: '条款', legal: '法律风险' },
     back: '← 返回 Cue 首页',
     updated: '最后更新：2026年12月27日',
-    footer: '© 2026 kalpha (최재영) · MIT License',
+    footer: '© 2026 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {
@@ -308,13 +308,13 @@ export const zhCN: SiteCopy = {
       {
         title: '1. 适用',
         blocks: [
-          { kind: 'p', text: '本条款适用于 kalpha（최재영）提供的 Windows 桌面应用 Cue 及本介绍网站。下载、安装或使用 Cue 即视为已阅读并同意本条款、MIT 许可证及仓库中的文档。' },
+          { kind: 'p', text: '本条款适用于 kalpha（최재영）提供的 Windows 桌面应用 Cue 及本介绍网站。下载、安装或使用 Cue 即视为已阅读并同意本条款、PolyForm Noncommercial License 1.0.0 及仓库中的文档。' },
         ],
       },
       {
         title: '2. 许可证与免责声明',
         blocks: [
-          { kind: 'p', text: 'Cue 源代码基于 MIT 许可证提供。应用和网站按“现状（AS IS）”提供，不对适销性、特定用途适用性、非侵权、无错误、不中断或准确性作任何明示或默示保证。' },
+          { kind: 'p', text: 'Cue 源代码基于 PolyForm Noncommercial License 1.0.0 提供。早期版本（1.6.3 及以前）按 MIT 许可证提供。禁止商业使用、转售和收费分发。应用和网站按“现状（AS IS）”提供，不对适销性、特定用途适用性、非侵权、无错误、不中断或准确性作任何明示或默示保证。' },
         ],
       },
       {
@@ -339,6 +339,7 @@ export const zhCN: SiteCopy = {
             items: [
               '将 Cue 用于考试规则、法律或机构条款禁止的考试作弊行为',
               '未经许可使用他人的 API 密钥、账号或设备',
+              '商业销售、转售、收费分发或收费托管 Cue 或其衍生作品',
               '用于违法、有害目的或侵害他人权利',
               '未经授权捕获或传输侵犯第三方版权、隐私或保密信息的画面',
             ],
@@ -419,7 +420,7 @@ export const zhCN: SiteCopy = {
               '不保证无法被检测。监考程序、屏幕共享、摄像头和监考人员可能检查进程、服务、窗口列表、LED、亮度和执行痕迹。',
               '答案历史、错误日志、设置等本地记录可能在扣押、提交或取证过程中成为证据。',
               '海外考试适用该国法律和考试机构规定。',
-              'Cue 以 MIT 许可证无保证提供，但这不免除用户的刑事、行政或规则违规责任。',
+              'Cue 以 PolyForm Noncommercial 1.0.0 无保证提供，但这不免除用户的刑事、行政或规则违规责任。',
             ],
           },
         ],

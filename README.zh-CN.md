@@ -4,7 +4,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [贡献指南](CONTRIBUTING.md) · [架构](docs/ARCHITECTURE.md) · [AI 调用框架](docs/AI_HARNESS.md) · [想法与决策](docs/IDEAS.md) · [更新日志](docs/CHANGELOG.md)
 
-当前版本 **1.6.3** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · MIT 许可证
+当前版本 **1.6.3** · Windows 10/11 x64 · Tauri 2 + React 19 + Rust · PolyForm Noncommercial 1.0.0
 
 作者：**kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)
 
@@ -412,7 +412,7 @@ npm run tauri build
 
 ## <a id="license-and-credits"></a>许可证与致谢
 
-MIT 许可证。作者：**kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)。
+PolyForm Noncommercial License 1.0.0。早期版本（1.6.3 及以前）按 MIT 许可证提供（`LICENSE-MIT`）。禁止商业使用、转售和收费分发。作者：**kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)。
 
 - Tauri 2、React 19、Vite、Tailwind CSS、Motion、Rust。
 - AI 服务商和模型受其各自条款约束。
@@ -428,7 +428,7 @@ MIT 许可证。作者：**kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https:/
 
 ## <a id="limitation-of-liability-and-disclaimer"></a>责任限制与免责声明
 
-- **Cue 是“按原样（AS IS）”提供的开源软件。** 作者和分发者不保证 Cue 符合任何特定考试、机构或国家的规则或法律。
+- **Cue 是“按原样（AS IS）”提供的源码公开软件。** 作者和分发者不保证 Cue 符合任何特定考试、机构或国家的规则或法律。
 - **你对自己如何使用 Cue 及其后果承担全部责任。** 你有责任在使用前查阅相关规则，并决定是否在考试、测评或作业中使用 Cue。
 - **作者和分发者不承担任何责任。** 在法律允许的最大范围内，作者和分发者对因使用、未使用或误用 Cue 而导致的任何考试作废、被逐出考场、成绩或通过资格撤销、资格取消、纪律处分、资格限制、刑事处罚、民事损害赔偿，或其他直接或间接损失或法律纠纷，均不承担责任。
 - **查阅最新规则**：规则因国家、机构和考试而异，且可能变化。使用前请直接查阅最新规则和适用法律。

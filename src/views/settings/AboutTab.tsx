@@ -88,7 +88,7 @@ export default function AboutTab() {
         <p className="text-ink-2">
           {t('Made by kalpha', '만든 사람: kalpha')}
         </p>
-        <p className="text-ink-3">MIT License</p>
+        <p className="text-ink-3">PolyForm Noncommercial 1.0.0</p>
         <Button
           className="mt-1"
           onClick={() => void openExternal('https://github.com/gguatit/cue').catch(() => {})}
