@@ -189,7 +189,7 @@ export const en: SiteCopy = {
       ['Answer language', 'Auto · 한국어 · English · 日本語 · 简体中文 · Русский'],
       ['UI language', '한국어 · English · 日本語 · 简体中文 · Русский'],
       ['Updates', 'Signed GitHub Releases verification · auto-check optional'],
-      ['License', 'PolyForm Noncommercial 1.0.0 (earlier versions MIT)'],
+      ['License', 'PolyForm Noncommercial 1.0.0'],
     ],
     links: ['Architecture', 'AI harness', 'Provider compatibility'],
   },
@@ -317,7 +317,7 @@ export const en: SiteCopy = {
       {
         title: '2. License and warranty disclaimer',
         blocks: [
-          { kind: 'p', text: 'Cue source code is provided under the PolyForm Noncommercial License 1.0.0. Earlier versions (1.6.3 and earlier) are provided under the MIT License. Commercial use, resale, and paid distribution are prohibited. The app and website are provided “AS IS”, without express or implied warranties of merchantability, fitness for a particular purpose, non-infringement, error-free or uninterrupted operation, or accuracy.' },
+          { kind: 'p', text: 'Cue source code is provided under the PolyForm Noncommercial License 1.0.0. Commercial use, resale, and paid distribution are prohibited. The app and website are provided “AS IS”, without express or implied warranties of merchantability, fitness for a particular purpose, non-infringement, error-free or uninterrupted operation, or accuracy.' },
         ],
       },
       {

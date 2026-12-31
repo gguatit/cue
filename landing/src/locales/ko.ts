@@ -189,7 +189,7 @@ export const ko = {
       ['답변 언어', '자동 · 한국어 · English · 日本語 · 简体中文 · Русский'],
       ['UI 언어', '한국어 · English · 日本語 · 简体中文 · Русский'],
       ['업데이트', 'GitHub Releases 서명 검증 · 자동 확인 선택'],
-      ['라이선스', 'PolyForm Noncommercial 1.0.0 (이전 버전 MIT)'],
+      ['라이선스', 'PolyForm Noncommercial 1.0.0'],
     ],
     links: ['아키텍처 문서', 'AI 하네스 문서', '공급자 호환성'],
   },
@@ -317,7 +317,7 @@ export const ko = {
       {
         title: '2. 라이선스와 보증 부인',
         blocks: [
-          { kind: 'p', text: 'Cue 소스 코드는 PolyForm Noncommercial License 1.0.0으로 제공됩니다. 이전 버전(1.6.3 이하)은 MIT License로 제공됩니다. 상업적 사용·판매·유료 배포는 금지됩니다. 앱과 웹사이트는 “있는 그대로(AS IS)” 제공되며, 상품성, 특정 목적 적합성, 비침해, 무오류·무중단·정확성에 대한 명시적·묵시적 보증을 하지 않습니다.' },
+          { kind: 'p', text: 'Cue 소스 코드는 PolyForm Noncommercial License 1.0.0으로 제공됩니다. 상업적 사용·판매·유료 배포는 금지됩니다. 앱과 웹사이트는 “있는 그대로(AS IS)” 제공되며, 상품성, 특정 목적 적합성, 비침해, 무오류·무중단·정확성에 대한 명시적·묵시적 보증을 하지 않습니다.' },
         ],
       },
       {

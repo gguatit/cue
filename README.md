@@ -412,7 +412,7 @@ Windows 자격증명 관리자에만 저장합니다. 설정 내보내기와 프
 
 ## 라이선스와 크레딧
 
-PolyForm Noncommercial License 1.0.0. 이전 버전(1.6.3 이하)은 MIT License로 제공됩니다(`LICENSE-MIT`). 상업적 사용·판매·유료 배포는 허용되지 않습니다. 만든 사람: **kalpha (최재영)** · GitHub [@gguatit](https://github.com/gguatit).
+PolyForm Noncommercial License 1.0.0. 상업적 사용·판매·유료 배포는 허용되지 않습니다. 만든 사람: **kalpha (최재영)** · GitHub [@gguatit](https://github.com/gguatit).
 
 - Tauri 2, React 19, Vite, Tailwind CSS, Motion, Rust.
 - AI 공급자와 모델은 각 제공자의 약관을 따릅니다.

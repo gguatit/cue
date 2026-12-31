@@ -412,7 +412,7 @@ npm run tauri build
 
 ## <a id="license-and-credits"></a>Лицензия и благодарности
 
-PolyForm Noncommercial License 1.0.0. Прежние версии (1.6.3 и ранее) предоставляются по лицензии MIT (`LICENSE-MIT`). Коммерческое использование, перепродажа и платное распространение запрещены. Автор — **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
+PolyForm Noncommercial License 1.0.0. Коммерческое использование, перепродажа и платное распространение запрещены. Автор — **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
 
 - Tauri 2, React 19, Vite, Tailwind CSS, Motion, Rust.
 - ИИ-провайдеры и модели подчиняются своим собственным условиям.

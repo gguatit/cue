@@ -93,7 +93,7 @@ npm run tauri dev
 
 ## 라이선스
 
-Cue의 새 버전은 **PolyForm Noncommercial License 1.0.0**으로 제공됩니다. 이전 버전(1.6.3 이하)은 MIT License로 제공되며, 전문은 `LICENSE-MIT`에 있습니다.
+Cue는 **PolyForm Noncommercial License 1.0.0**으로 제공됩니다.
 
 기여한 코드와 문서는 현재 프로젝트 라이선스인 PolyForm Noncommercial License 1.0.0으로 제공되는 것에 동의하는 것으로 봅니다. 기여자는 자신의 기여에 대한 저작권을 유지합니다. 상업적 사용·판매·유료 배포는 허용되지 않습니다. 자세한 내용은 `LICENSE`와 [docs/LEGAL_RISKS.md](docs/LEGAL_RISKS.md)를 참고하세요.
 

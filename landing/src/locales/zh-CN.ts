@@ -186,7 +186,7 @@ export const zhCN: SiteCopy = {
       ['回答语言', '自动 · 한국어 · English · 日本語 · 简体中文 · Русский'],
       ['界面语言', '한국어 · English · 日本語 · 简体中文 · Русский'],
       ['更新', 'GitHub Releases 签名验证 · 自动检查可选'],
-      ['许可证', 'PolyForm Noncommercial 1.0.0（早期版本为 MIT）'],
+      ['许可证', 'PolyForm Noncommercial 1.0.0'],
     ],
     links: ['架构文档', 'AI 工具链文档', '提供商兼容性'],
   },
@@ -314,7 +314,7 @@ export const zhCN: SiteCopy = {
       {
         title: '2. 许可证与免责声明',
         blocks: [
-          { kind: 'p', text: 'Cue 源代码基于 PolyForm Noncommercial License 1.0.0 提供。早期版本（1.6.3 及以前）按 MIT 许可证提供。禁止商业使用、转售和收费分发。应用和网站按“现状（AS IS）”提供，不对适销性、特定用途适用性、非侵权、无错误、不中断或准确性作任何明示或默示保证。' },
+          { kind: 'p', text: 'Cue 源代码基于 PolyForm Noncommercial License 1.0.0 提供。禁止商业使用、转售和收费分发。应用和网站按“现状（AS IS）”提供，不对适销性、特定用途适用性、非侵权、无错误、不中断或准确性作任何明示或默示保证。' },
         ],
       },
       {

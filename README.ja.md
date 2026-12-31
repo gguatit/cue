@@ -412,7 +412,7 @@ Windows 資格情報マネージャーのみです。設定エクスポートと
 
 ## <a id="license-and-credits"></a>ライセンスとクレジット
 
-PolyForm Noncommercial License 1.0.0。旧バージョン（1.6.3 以前）は MIT ライセンスで提供されます（`LICENSE-MIT`）。商用利用・再販売・有料配布は禁止されています。作成者: **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)。
+PolyForm Noncommercial License 1.0.0。商用利用・再販売・有料配布は禁止されています。作成者: **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit)。
 
 - Tauri 2、React 19、Vite、Tailwind CSS、Motion、Rust。
 - AI プロバイダーとモデルはそれぞれの利用規約に従います。

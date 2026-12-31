@@ -412,7 +412,7 @@ The project avoids new JavaScript dependencies. See [AGENTS.md](AGENTS.md).
 
 ## License and credits
 
-PolyForm Noncommercial License 1.0.0. Earlier versions (1.6.3 and earlier) are provided under the MIT License (`LICENSE-MIT`). Commercial use, resale, and paid distribution are prohibited. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
+PolyForm Noncommercial License 1.0.0. Commercial use, resale, and paid distribution are prohibited. Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gguatit).
 
 - Tauri 2, React 19, Vite, Tailwind CSS, Motion, Rust.
 - AI providers and models are subject to their own terms.
