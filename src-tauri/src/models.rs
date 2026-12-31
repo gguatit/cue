@@ -1,5 +1,8 @@
 use serde_json::Value;
 
+use crate::ai::finish_trace;
+use crate::trace::{Trace, TraceAttempt, TraceOutcome, TraceRequest};
+
 pub fn models_url(preset: &str, base_url: &str) -> String {
     match preset {
         "opencode" => "https://opencode.ai/inference/v1/models".to_string(),
@@ -64,27 +67,115 @@ pub async fn list_models(
     preset: &str,
     base_url: &str,
     key: &str,
+    trace: Option<&Trace>,
 ) -> Result<Vec<String>, String> {
     let url = models_url(preset, base_url);
     if !url.starts_with("http") {
         return Err("config".to_string());
     }
-    let req = match preset {
-        "google" => client.get(&url).header("x-goog-api-key", key),
-        "anthropic" => client
-            .get(&url)
-            .header("x-api-key", key)
-            .header("anthropic-version", "2023-06-01"),
-        _ if key.is_empty() => client.get(&url),
-        _ => client.get(&url).bearer_auth(key),
+    let headers: Vec<(&'static str, String)> = match preset {
+        "google" => vec![("x-goog-api-key", key.to_string())],
+        "anthropic" => vec![
+            ("x-api-key", key.to_string()),
+            ("anthropic-version", "2023-06-01".to_string()),
+        ],
+        _ if key.is_empty() => Vec::new(),
+        _ => vec![("authorization", format!("Bearer {key}"))],
     };
-    let resp = req.send().await.map_err(|_| "network".to_string())?;
+    let trace = trace.filter(|trace| trace.is_enabled());
+    let traced: Option<(&Trace, TraceAttempt)> = trace.and_then(|trace| {
+        trace
+            .begin(TraceRequest {
+                kind: "models",
+                preset: preset.to_string(),
+                model: String::new(),
+                api: "models".to_string(),
+                method: "GET",
+                url: url.clone(),
+                headers: headers
+                    .iter()
+                    .map(|(name, value)| ((*name).to_string(), value.clone()))
+                    .collect(),
+                body: None,
+                secret: Some(key.to_string()),
+            })
+            .map(|attempt| (trace, attempt))
+    });
+    let mut req = client.get(&url);
+    for (name, value) in &headers {
+        req = req.header(*name, value.as_str());
+    }
+    let resp = match req.send().await {
+        Ok(resp) => resp,
+        Err(_) => {
+            finish_trace(
+                traced,
+                TraceOutcome {
+                    status: None,
+                    response_body: None,
+                    error: Some("network".to_string()),
+                    truncated: false,
+                },
+            );
+            return Err("network".to_string());
+        }
+    };
     let status = resp.status();
     if !status.is_success() {
-        return Err(status_code(status.as_u16()).to_string());
+        let code = status_code(status.as_u16());
+        let body = resp.text().await.unwrap_or_default();
+        finish_trace(
+            traced,
+            TraceOutcome {
+                status: Some(status.as_u16()),
+                response_body: Some(body),
+                error: Some(code.to_string()),
+                truncated: false,
+            },
+        );
+        return Err(code.to_string());
     }
-    let body = resp.text().await.map_err(|_| "network".to_string())?;
-    parse_models(&body)
+    let body = match resp.text().await {
+        Ok(body) => body,
+        Err(_) => {
+            finish_trace(
+                traced,
+                TraceOutcome {
+                    status: Some(status.as_u16()),
+                    response_body: None,
+                    error: Some("network".to_string()),
+                    truncated: false,
+                },
+            );
+            return Err("network".to_string());
+        }
+    };
+    match parse_models(&body) {
+        Ok(models) => {
+            finish_trace(
+                traced,
+                TraceOutcome {
+                    status: Some(status.as_u16()),
+                    response_body: Some(body),
+                    error: None,
+                    truncated: false,
+                },
+            );
+            Ok(models)
+        }
+        Err(code) => {
+            finish_trace(
+                traced,
+                TraceOutcome {
+                    status: Some(status.as_u16()),
+                    response_body: Some(body),
+                    error: Some(code.clone()),
+                    truncated: false,
+                },
+            );
+            Err(code)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -201,9 +292,18 @@ mod tests {
     }
 
     fn run_list_models(base_url: &str) -> Result<Vec<String>, String> {
+        run_list_models_trace(base_url, "custom", "", None)
+    }
+
+    fn run_list_models_trace(
+        base_url: &str,
+        preset: &str,
+        key: &str,
+        trace: Option<&crate::trace::Trace>,
+    ) -> Result<Vec<String>, String> {
         tauri::async_runtime::block_on(async {
             let client = reqwest::Client::builder().no_proxy().build().unwrap();
-            list_models(&client, "custom", base_url, "").await
+            list_models(&client, preset, base_url, key, trace).await
         })
     }
 
@@ -225,5 +325,76 @@ mod tests {
         assert_eq!(run_list_models(&base).unwrap_err(), "http_404");
         let request = captured.lock().unwrap().clone();
         assert!(request.starts_with("GET /v1/models"), "{request}");
+    }
+
+    #[test]
+    fn list_models_success_is_traced_and_redacts_key_and_query() {
+        let key = "SENTINEL-MODELS-KEY-1234567890";
+        let response = r#"{"object":"list","data":[{"id":"qwen2.5vl"},{"id":"llava"}]}"#;
+        let (base, captured) = mock_models_server(200, response);
+        let base_with_query = format!("{base}?api-version=1");
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
+        assert_eq!(
+            run_list_models_trace(&base_with_query, "custom", key, Some(&trace)).unwrap(),
+            vec!["llava", "qwen2.5vl"]
+        );
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        let entry = &snap.entries[0];
+        assert_eq!(entry.kind, "models");
+        assert_eq!(entry.method, "GET");
+        assert_eq!(entry.preset, "custom");
+        assert_eq!(entry.model, "");
+        assert_eq!(entry.api, "models");
+        assert!(entry.url.ends_with("/v1/models"), "{}", entry.url);
+        assert!(!entry.url.contains('?'), "{}", entry.url);
+        assert_eq!(entry.status, Some(200));
+        assert!(entry.error.is_none());
+        assert_eq!(entry.response_body.as_deref(), Some(response));
+        assert!(entry.request_body.is_none());
+        assert!(!entry.request_truncated);
+        assert!(!entry.response_truncated);
+        let authorization = entry
+            .request_headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case("authorization"))
+            .map(|h| h.value.as_str());
+        assert_eq!(authorization, Some("<redacted>"));
+        let serialized = serde_json::to_string(&snap).unwrap();
+        assert!(!serialized.contains(key), "{serialized}");
+        let request = captured.lock().unwrap().clone();
+        assert!(request.starts_with("GET /v1/models?api-version=1 "), "{request}");
+        assert!(request.contains(&format!("Bearer {key}")), "{request}");
+    }
+
+    #[test]
+    fn list_models_http_error_is_traced_with_body() {
+        let body = r#"{"error":"not found"}"#;
+        let (base, _captured) = mock_models_server(404, body);
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
+        assert_eq!(
+            run_list_models_trace(&base, "custom", "", Some(&trace)).unwrap_err(),
+            "http_404"
+        );
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        let entry = &snap.entries[0];
+        assert_eq!(entry.kind, "models");
+        assert_eq!(entry.method, "GET");
+        assert_eq!(entry.status, Some(404));
+        assert_eq!(entry.error.as_deref(), Some("http_404"));
+        assert_eq!(entry.response_body.as_deref(), Some(body));
+    }
+
+    #[test]
+    fn list_models_disabled_trace_makes_no_entries() {
+        let (base, _captured) = mock_models_server(200, r#"{"data":[]}"#);
+        let trace = crate::trace::Trace::new();
+        assert!(run_list_models_trace(&base, "custom", "", Some(&trace))
+            .unwrap()
+            .is_empty());
+        assert!(trace.snapshot().entries.is_empty());
     }
 }

@@ -1,4 +1,5 @@
 import {
+  devTraceSetOptions,
   hideMain,
   isTauri,
   listenEvent,
@@ -37,6 +38,36 @@ function wantsOverlayPrewarm(s: ReturnType<typeof useSettings.getState>): boolea
 
 const errorCode = (error: unknown, fallback: string) =>
   typeof error === 'string' && error ? error : fallback
+
+type TraceSync = [boolean, boolean, number]
+
+function effectiveDevTrace(s: ReturnType<typeof useSettings.getState>): TraceSync {
+  return [
+    s.developer.enabled && s.developer.rawLog.enabled,
+    s.developer.enabled && s.developer.rawLog.includeScreenshots,
+    s.developer.rawLog.maxEntries,
+  ]
+}
+
+let syncedDevTrace: TraceSync | null = null
+
+function syncDevTrace(s: ReturnType<typeof useSettings.getState>): void {
+  const next = effectiveDevTrace(s)
+  if (
+    syncedDevTrace &&
+    syncedDevTrace[0] === next[0] &&
+    syncedDevTrace[1] === next[1] &&
+    syncedDevTrace[2] === next[2]
+  ) {
+    return
+  }
+  syncedDevTrace = next
+  void devTraceSetOptions(next[0], next[1], next[2]).catch(() => {})
+}
+
+function inOverlayView(): boolean {
+  return typeof document !== 'undefined' && document.documentElement?.dataset.view === 'overlay'
+}
 
 export async function runStartup(): Promise<void> {
   if (!isTauri()) return
@@ -78,6 +109,7 @@ export async function runStartup(): Promise<void> {
   ])
 
   const s = useSettings.getState()
+  syncDevTrace(s)
   const peripheral = (async () => {
     await applyTrayMenuLabels()
     await setTrayIdle().catch(() => useAnswer.getState().logError('tray'))
@@ -131,6 +163,7 @@ export async function runStartup(): Promise<void> {
 
 useSettings.subscribe((state, prev) => {
   if (!isTauri()) return
+  if (!inOverlayView()) syncDevTrace(state)
   const next = wantsOverlayPrewarm(state)
   if (next !== wantsOverlayPrewarm(prev)) {
     void setOverlayPrewarm(next).catch(() => {})

@@ -6,6 +6,7 @@ import {
   captureAndAnswer,
   clearClipboard,
   copyText,
+  devTraceClear,
   hideOverlay,
   meetingActive,
   publishCueAir,
@@ -533,6 +534,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       removeStored(ERRORS_KEY)
       void cancelAnswer().catch(() => {})
       void clearClipboard().catch(() => {})
+      void devTraceClear().catch(() => {})
       void publishCueAir('').catch(() => {})
       void setTrayIdle().catch(() => {})
       void setTrayVisible(false).catch(() => {})

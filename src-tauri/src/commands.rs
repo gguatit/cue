@@ -30,6 +30,7 @@ pub struct AppState {
     pub tray_visible: AtomicBool,
     pub cue_air: Mutex<Option<crate::air::AirServer>>,
     pub air_control: Mutex<()>,
+    pub ai_trace: crate::trace::Trace,
 }
 
 #[derive(Default)]
@@ -60,6 +61,7 @@ impl Default for AppState {
             tray_visible: AtomicBool::new(true),
             cue_air: Mutex::new(None),
             air_control: Mutex::new(()),
+            ai_trace: crate::trace::Trace::new(),
         }
     }
 }
@@ -130,6 +132,7 @@ fn verify_provider<'a>(
     key: &'a str,
     protocol: Option<crate::ai::Api>,
     prompts: Option<&'a crate::ai::PromptOverrides>,
+    trace: Option<&'a crate::trace::Trace>,
 ) -> crate::ai::Provider<'a> {
     // Extra JSON is tuned for the primary model's protocol. Applying it to a
     // verifier on another protocol can make the request invalid (for example,
@@ -142,6 +145,7 @@ fn verify_provider<'a>(
         key,
         protocol,
         prompts,
+        trace,
     }
 }
 
@@ -158,6 +162,7 @@ impl FallbackProfile {
     fn provider<'a>(
         &'a self,
         prompts: Option<&'a crate::ai::PromptOverrides>,
+        trace: Option<&'a crate::trace::Trace>,
     ) -> crate::ai::Provider<'a> {
         crate::ai::Provider {
             preset: &self.preset,
@@ -167,6 +172,7 @@ impl FallbackProfile {
             key: &self.key,
             protocol: self.protocol,
             prompts,
+            trace,
         }
     }
 }
@@ -267,7 +273,7 @@ async fn answers_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider(provider.prompts);
+                let fb = profile.provider(provider.prompts, provider.trace);
                 return crate::ai::request_answers_from(client, &fb, b64, cx, cy, w, h, started)
                     .await
                     .map(|(answers, usage)| (answers, usage, true));
@@ -312,7 +318,7 @@ async fn answers_with_highlight_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider(provider.prompts);
+                let fb = profile.provider(provider.prompts, provider.trace);
                 return crate::ai::request_answers_highlight_from(
                     client, &fb, b64, cx, cy, w, h, started,
                 )
@@ -370,7 +376,7 @@ async fn text_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider(provider.prompts);
+                let fb = profile.provider(provider.prompts, provider.trace);
                 return crate::ai::request_text_from(
                     client, &fb, capture, paraphrase, language, level, started,
                 )
@@ -425,7 +431,7 @@ async fn free_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider(provider.prompts);
+                let fb = profile.provider(provider.prompts, provider.trace);
                 return crate::ai::request_free_from(
                     client,
                     &fb,
@@ -843,6 +849,7 @@ pub async fn capture_and_answer(
         key: &key,
         protocol,
         prompts: prompt_overrides.as_ref(),
+        trace: Some(&state.ai_trace),
     };
     let fallback_name = fallback_model.trim();
     let fallback = (!fallback_name.is_empty() && fallback_name != model).then(|| {
@@ -853,6 +860,7 @@ pub async fn capture_and_answer(
             &key,
             protocol,
             prompt_overrides.as_ref(),
+            Some(&state.ai_trace),
         )
     });
     if mode == "free" {
@@ -951,6 +959,7 @@ pub async fn capture_and_answer(
                         &key,
                         protocol,
                         prompt_overrides.as_ref(),
+                        Some(&state.ai_trace),
                     );
                     let secondary = crate::ai::request_answers_from(
                         &state.http,
@@ -1004,6 +1013,7 @@ pub async fn capture_and_answer(
                     &key,
                     protocol,
                     prompt_overrides.as_ref(),
+                    Some(&state.ai_trace),
                 );
                 let (primary, secondary) = tokio::join!(
                     answers_with_fallback(
@@ -1595,6 +1605,7 @@ pub async fn test_connection(
         key: &key,
         protocol,
         prompts: None,
+        trace: Some(&state.ai_trace),
     };
     crate::ai::test(&state.http, &p).await
 }
@@ -1602,6 +1613,32 @@ pub async fn test_connection(
 #[tauri::command]
 pub fn dev_prompt_defaults() -> crate::ai::PromptDefaults {
     crate::ai::prompt_defaults()
+}
+
+#[tauri::command]
+pub fn dev_trace_set_options(
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+    include_screenshots: bool,
+    max_entries: usize,
+) -> Result<(), String> {
+    state
+        .ai_trace
+        .set_options(enabled, include_screenshots, max_entries);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dev_trace_list(
+    state: tauri::State<'_, AppState>,
+) -> Result<crate::trace::TraceSnapshot, String> {
+    Ok(state.ai_trace.snapshot())
+}
+
+#[tauri::command]
+pub fn dev_trace_clear(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    state.ai_trace.clear();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1614,7 +1651,7 @@ pub async fn list_models(
     crate::ai::validate_local_only(local_only.unwrap_or(false), &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
     let key = provider_key(&preset, &base_url)?;
-    crate::models::list_models(&state.http, &preset, &base_url, &key).await
+    crate::models::list_models(&state.http, &preset, &base_url, &key, Some(&state.ai_trace)).await
 }
 
 #[tauri::command]
@@ -2763,8 +2800,10 @@ mod tests {
             "key",
             None,
             None,
+            None,
         );
         assert_eq!(provider.extra, "");
+        assert!(provider.trace.is_none());
     }
 
     #[test]
@@ -2821,6 +2860,8 @@ mod tests {
             choice: Some("custom".into()),
             ..Default::default()
         };
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
         let profile = FallbackProfile {
             preset: "custom".into(),
             base_url: "http://127.0.0.1:11434/v1".into(),
@@ -2828,9 +2869,11 @@ mod tests {
             key: "k".into(),
             protocol: Some(crate::ai::Api::Google),
         };
-        let provider = profile.provider(Some(&prompts));
+        let provider = profile.provider(Some(&prompts), Some(&trace));
         assert_eq!(provider.protocol, Some(crate::ai::Api::Google));
         assert_eq!(provider.extra, "");
+        assert!(provider.trace.is_some());
+        assert!(profile.provider(None, None).trace.is_none());
         assert_eq!(
             provider.prompts.and_then(|p| p.choice.as_deref()),
             Some("custom")
@@ -2843,6 +2886,8 @@ mod tests {
             choice_highlight: Some("highlight".into()),
             ..Default::default()
         };
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
         let provider = verify_provider(
             "custom",
             "https://proxy.example/v1",
@@ -2850,9 +2895,11 @@ mod tests {
             "key",
             Some(crate::ai::Api::Anthropic),
             Some(&prompts),
+            Some(&trace),
         );
         assert_eq!(provider.extra, "");
         assert_eq!(provider.protocol, Some(crate::ai::Api::Anthropic));
+        assert!(provider.trace.is_some());
         assert_eq!(
             provider.prompts.and_then(|p| p.choice_highlight.as_deref()),
             Some("highlight")
@@ -2942,6 +2989,8 @@ mod tests {
                 body: google_ok,
             },
         ]);
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
         let primary = crate::ai::Provider {
             preset: "custom",
             base_url: &base,
@@ -2950,6 +2999,7 @@ mod tests {
             key: "k1",
             protocol: Some(crate::ai::Api::Anthropic),
             prompts: None,
+            trace: Some(&trace),
         };
         let profile = FallbackProfile {
             preset: "custom".into(),
@@ -2987,5 +3037,70 @@ mod tests {
             seen[1]
         );
         assert!(seen[1].to_ascii_lowercase().contains("x-goog-api-key: k2"));
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 2);
+        assert_eq!(snap.entries[0].model, "m2");
+        assert_eq!(snap.entries[0].status, Some(200));
+        assert_eq!(snap.entries[1].model, "m1");
+        assert_eq!(snap.entries[1].status, Some(400));
+        assert_eq!(snap.entries[1].error.as_deref(), Some("model_protocol"));
+        let serialized = serde_json::to_string(&snap).unwrap();
+        assert!(!serialized.contains("k1"));
+        assert!(!serialized.contains("k2"));
+    }
+
+    #[test]
+    fn app_state_trace_defaults_and_trace_operations() {
+        let state = AppState::default();
+        let snap = state.ai_trace.snapshot();
+        assert!(!snap.enabled);
+        assert!(!snap.include_screenshots);
+        assert_eq!(snap.max_entries, crate::trace::DEFAULT_MAX_ENTRIES);
+        assert!(snap.entries.is_empty());
+        state.ai_trace.set_options(true, true, 42);
+        let snap = state.ai_trace.snapshot();
+        assert!(snap.enabled);
+        assert!(snap.include_screenshots);
+        assert_eq!(snap.max_entries, 42);
+        state.ai_trace.clear();
+        let snap = state.ai_trace.snapshot();
+        assert!(snap.enabled);
+        assert!(snap.entries.is_empty());
+        assert_eq!(snap.total_bytes, 0);
+    }
+
+    #[test]
+    fn verifier_provider_requests_are_traced() {
+        let ok = serde_json::json!({
+            "choices": [{"message": {"content": "{\"answers\":[\"B\"]}"}}]
+        })
+        .to_string();
+        let (base, _seen) = capture_sequence(vec![TestReply {
+            status: 200,
+            body: ok,
+        }]);
+        let trace = crate::trace::Trace::new();
+        trace.set_options(true, false, 30);
+        let provider = verify_provider(
+            "custom",
+            &base,
+            "verifier-model",
+            "k1",
+            None,
+            None,
+            Some(&trace),
+        );
+        let (answers, _) = tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            crate::ai::request_answers(&client, &provider, "image", 10, 20, 100, 200)
+                .await
+        })
+        .unwrap();
+        assert_eq!(answers, vec!["B"]);
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        assert_eq!(snap.entries[0].kind, "generate");
+        assert_eq!(snap.entries[0].model, "verifier-model");
+        assert_eq!(snap.entries[0].status, Some(200));
     }
 }

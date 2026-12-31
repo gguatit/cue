@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   isTauri: vi.fn(() => true),
@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   setTrayError: vi.fn(async () => {}),
   setTrayVisible: vi.fn(async () => {}),
   quitApp: vi.fn(async () => {}),
+  devTraceSetOptions: vi.fn(async () => {}),
+  devTraceClear: vi.fn(async () => {}),
 }))
 
 vi.mock('./tauri', () => ({
@@ -51,6 +53,8 @@ vi.mock('./tauri', () => ({
   publishCueAir: vi.fn(async () => {}),
   quitApp: mocks.quitApp,
   meetingActive: vi.fn(async () => false),
+  devTraceSetOptions: mocks.devTraceSetOptions,
+  devTraceClear: mocks.devTraceClear,
 }))
 vi.mock('./trayDisplay', () => ({
   setTrayIdle: mocks.setTrayIdle,
@@ -62,7 +66,7 @@ vi.mock('./trayDisplay', () => ({
 
 import { runStartup } from './startup'
 import { useAnswer } from '../stores/answer'
-import { useSettings } from '../stores/settings'
+import { defaults, useSettings } from '../stores/settings'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -226,5 +230,115 @@ describe('runStartup tray menu', () => {
     mocks.takeRepairPending.mockResolvedValueOnce(true)
     await runStartup()
     expect(mocks.repairProtection).toHaveBeenCalledOnce()
+  })
+})
+
+describe('developer trace sync', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+    useSettings.setState({ developer: structuredClone(defaults.developer) })
+    mocks.devTraceSetOptions.mockClear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('syncs effective options on startup and only on changes', async () => {
+    vi.stubGlobal('document', { documentElement: { dataset: { view: 'overlay' } } })
+    const dev = {
+      ...useSettings.getState().developer,
+      enabled: true,
+      rawLog: { enabled: true, includeScreenshots: true, maxEntries: 42 },
+    }
+    useSettings.setState({ developer: dev })
+    vi.unstubAllGlobals()
+    await runStartup()
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledTimes(1)
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledWith(true, true, 42)
+
+    mocks.devTraceSetOptions.mockClear()
+    useSettings.setState({ language: 'en' })
+    expect(mocks.devTraceSetOptions).not.toHaveBeenCalled()
+
+    useSettings.setState({
+      developer: { ...dev, rawLog: { ...dev.rawLog, maxEntries: 43 } },
+    })
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledTimes(1)
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledWith(true, true, 43)
+
+    mocks.devTraceSetOptions.mockClear()
+    useSettings.setState({
+      developer: { ...dev, enabled: false, rawLog: { ...dev.rawLog, maxEntries: 43 } },
+    })
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledTimes(1)
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledWith(false, false, 43)
+  })
+
+  it('uses effective flags when developer or rawLog is off', () => {
+    const dev = useSettings.getState().developer
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: true,
+        rawLog: { enabled: false, includeScreenshots: true, maxEntries: 44 },
+      },
+    })
+    expect(mocks.devTraceSetOptions).toHaveBeenLastCalledWith(false, true, 44)
+    mocks.devTraceSetOptions.mockClear()
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: false,
+        rawLog: { enabled: true, includeScreenshots: true, maxEntries: 44 },
+      },
+    })
+    expect(mocks.devTraceSetOptions).toHaveBeenLastCalledWith(false, false, 44)
+    mocks.devTraceSetOptions.mockClear()
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: false,
+        rawLog: { enabled: true, includeScreenshots: false, maxEntries: 44 },
+      },
+    })
+    expect(mocks.devTraceSetOptions).not.toHaveBeenCalled()
+  })
+
+  it('skips subscription sync in overlay view', () => {
+    vi.stubGlobal('document', { documentElement: { dataset: { view: 'overlay' } } })
+    const dev = useSettings.getState().developer
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: true,
+        rawLog: { enabled: true, includeScreenshots: false, maxEntries: 51 },
+      },
+    })
+    expect(mocks.devTraceSetOptions).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: true,
+        rawLog: { enabled: true, includeScreenshots: false, maxEntries: 52 },
+      },
+    })
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledTimes(1)
+    expect(mocks.devTraceSetOptions).toHaveBeenCalledWith(true, false, 52)
+  })
+
+  it('ignores trace sync errors', async () => {
+    mocks.devTraceSetOptions.mockRejectedValueOnce('config')
+    const dev = useSettings.getState().developer
+    useSettings.setState({
+      developer: {
+        ...dev,
+        enabled: true,
+        rawLog: { enabled: true, includeScreenshots: false, maxEntries: 61 },
+      },
+    })
+    await Promise.resolve()
+    expect(useAnswer.getState().log).toEqual([])
   })
 })

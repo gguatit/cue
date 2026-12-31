@@ -1,5 +1,3 @@
-#![allow(dead_code)] // trace is wired into ai/commands in a later task; remove then
-
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -72,9 +70,16 @@ pub struct TraceAttempt {
     seq: u64,
     generation: u64,
     include_screenshots: bool,
+    body_limit: usize,
     secret: Option<String>,
     started: Instant,
     entry: TraceEntry,
+}
+
+impl TraceAttempt {
+    pub fn body_limit(&self) -> usize {
+        self.body_limit
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -206,6 +211,10 @@ impl Trace {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(Ordering::SeqCst)
+    }
+
     pub fn set_options(&self, enabled: bool, include_screenshots: bool, max_entries: usize) {
         let mut state = self.lock();
         let max_entries = max_entries
@@ -268,6 +277,11 @@ impl Trace {
         };
         let started = Instant::now();
         let timestamp_ms = now_ms();
+        let body_limit = if include_screenshots {
+            limits.screenshot_body_bytes
+        } else {
+            limits.body_bytes
+        };
         let secret = normalize_secret(request.secret.as_deref()).map(str::to_string);
         let secret_ref = secret.as_deref();
         let url = sanitize_text(&redact_url(&request.url), secret_ref, MAX_URL_BYTES).0;
@@ -306,6 +320,7 @@ impl Trace {
             seq,
             generation,
             include_screenshots,
+            body_limit,
             secret,
             started,
             entry,
@@ -324,6 +339,7 @@ impl Trace {
             seq,
             generation,
             include_screenshots: attempt_included,
+            body_limit: _,
             secret,
             started,
             mut entry,
@@ -1233,10 +1249,6 @@ fn scrub_images_body(text: &str, secret: Option<&str>) -> String {
         Some(secret) => redact_text(&masked, Some(secret)),
         None => masked,
     }
-}
-
-fn value_has_image(value: &Value) -> bool {
-    value_has_image_at(value, 0)
 }
 
 fn value_has_image_at(value: &Value, embed_depth: usize) -> bool {
@@ -2751,5 +2763,20 @@ mod tests {
         let serialized = serde_json::to_string(&snap).unwrap();
         assert!(!serialized.contains(secret));
         assert!(!serialized.contains("abc123"));
+    }
+
+    #[test]
+    fn enabled_and_attempt_body_limit_follow_options() {
+        let trace = Trace::new();
+        assert!(!trace.is_enabled());
+        trace.set_options(true, false, 30);
+        assert!(trace.is_enabled());
+        let attempt = trace.begin(req("stream", "custom", None)).unwrap();
+        assert_eq!(attempt.body_limit(), MAX_BODY_BYTES);
+        trace.set_options(true, true, 30);
+        let attempt = trace.begin(req("stream", "custom", None)).unwrap();
+        assert_eq!(attempt.body_limit(), MAX_SCREENSHOT_BODY_BYTES);
+        trace.set_options(false, false, 30);
+        assert!(!trace.is_enabled());
     }
 }

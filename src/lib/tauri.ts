@@ -22,6 +22,39 @@ export interface PromptDefaults {
   repair: string
 }
 
+export interface DevTraceHeader {
+  name: string
+  value: string
+}
+
+export interface DevTraceEntry {
+  seq: number
+  timestampMs: number
+  kind: 'generate' | 'stream' | 'models'
+  preset: string
+  model: string
+  api: string
+  method: string
+  url: string
+  requestHeaders: DevTraceHeader[]
+  requestBody: string | null
+  requestTruncated: boolean
+  status: number | null
+  responseBody: string | null
+  responseTruncated: boolean
+  error: string | null
+  durationMs: number
+  imageIncluded: boolean
+}
+
+export interface DevTraceSnapshot {
+  enabled: boolean
+  includeScreenshots: boolean
+  maxEntries: number
+  totalBytes: number
+  entries: DevTraceEntry[]
+}
+
 export const isTauri = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -152,6 +185,18 @@ export const testConnection = (
     protocolOverride,
   })
 export const devPromptDefaults = () => invoke<PromptDefaults>('dev_prompt_defaults')
+export const devTraceSetOptions = (
+  enabled: boolean,
+  includeScreenshots: boolean,
+  maxEntries: number,
+) =>
+  invoke<void>('dev_trace_set_options', {
+    enabled,
+    includeScreenshots,
+    maxEntries,
+  })
+export const devTraceList = () => invoke<DevTraceSnapshot>('dev_trace_list')
+export const devTraceClear = () => invoke<void>('dev_trace_clear')
 export const listModels = (preset: string, baseUrl: string, localOnly = false) =>
   invoke<string[]>('list_models', { preset, baseUrl, localOnly })
 export interface Verification {

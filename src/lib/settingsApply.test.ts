@@ -35,6 +35,7 @@ vi.mock('./tauri', () => ({
   captureAndAnswer: mocks.captureAndAnswer,
   clearClipboard: mocks.clearClipboard,
   copyText: mocks.copyText,
+  devTraceClear: vi.fn(async () => {}),
   hideOverlay: mocks.hideOverlay,
   meetingActive: mocks.meetingActive,
   publishCueAir: mocks.publishCueAir,

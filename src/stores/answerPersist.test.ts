@@ -9,6 +9,7 @@ vi.mock('../lib/tauri', () => ({
   copyText: vi.fn().mockResolvedValue(undefined),
   cancelAnswer: vi.fn().mockResolvedValue(undefined),
   clearClipboard: vi.fn().mockResolvedValue(undefined),
+  devTraceClear: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('../lib/trayDisplay', () => ({
   setTrayIdle: vi.fn().mockResolvedValue(undefined),
