@@ -1617,11 +1617,10 @@ pub fn dev_prompt_defaults() -> crate::ai::PromptDefaults {
 
 #[tauri::command]
 pub fn dev_preview_request(
-    state: tauri::State<'_, AppState>,
+    _state: tauri::State<'_, AppState>,
     input: crate::ai::PreviewRequestArgs,
 ) -> Result<crate::ai::RequestPreview, String> {
-    let _ = state.inner();
-    let stored = crate::secrets::get_key(&input.preset)?;
+    let stored = crate::secrets::get_key(&input.preset).ok().flatten();
     crate::ai::build_preview(&input, stored.as_deref())
 }
 

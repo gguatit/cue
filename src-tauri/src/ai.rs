@@ -1320,10 +1320,10 @@ fn mask_sensitive_query(url: &str) -> String {
     }
 }
 
-fn is_sensitive_header(name: &str) -> bool {
+fn is_safe_preview_header(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
-        "authorization" | "x-api-key" | "x-goog-api-key" | "x-opencode-session"
+        "content-type" | "anthropic-version" | "user-agent"
     )
 }
 
@@ -1331,6 +1331,7 @@ pub fn build_preview(
     input: &PreviewRequestArgs,
     key: Option<&str>,
 ) -> Result<RequestPreview, String> {
+    let key = key.filter(|value| !value.is_empty());
     if !matches!(input.mode.as_str(), "free" | "exam")
         || !matches!(input.answer_type.as_str(), "choice" | "text")
     {
@@ -1399,17 +1400,15 @@ pub fn build_preview(
     };
     let url = mask_sensitive_query(&raw_url);
 
-    let header_key = key
-        .filter(|value| !value.is_empty())
-        .unwrap_or("preview-placeholder-key");
+    let header_key = key.unwrap_or("preview-placeholder-key");
     let headers = request_headers(&input.preset, api, header_key, Some(&input.model))
         .into_iter()
         .map(|(name, value)| PreviewHeader {
             name: name.to_string(),
-            value: if is_sensitive_header(name) {
-                REDACTED.to_string()
-            } else {
+            value: if value.is_empty() || is_safe_preview_header(name) {
                 value
+            } else {
+                REDACTED.to_string()
             },
         })
         .collect();
@@ -5755,14 +5754,39 @@ data: [DONE]\n\n";
     }
 
     #[test]
+    fn preview_empty_stored_key_is_treated_as_missing() {
+        let remote = preview_args("openai", "https://api.openai.com/v1", "gpt-4o-mini");
+        let preview = build_preview(&remote, Some("")).unwrap();
+        assert!(!preview.key_available);
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+        assert!(preview.notes.join(" ").to_lowercase().contains("key"));
+
+        let loopback = preview_args("custom", "http://127.0.0.1:11434/v1", "m");
+        let preview = build_preview(&loopback, Some("")).unwrap();
+        assert!(preview.key_available);
+        assert!(preview.notes.join(" ").to_lowercase().contains("loopback"));
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+    }
+
+    #[test]
     fn preview_does_not_make_network_requests() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap();
-        drop(listener);
         let base = format!("http://{addr}/v1");
         let args = preview_args("custom", &base, "m");
         let preview = build_preview(&args, None).unwrap();
         assert!(preview.key_available);
         assert_eq!(preview.url, format!("{base}/chat/completions"));
+        match listener.accept() {
+            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock),
+            Ok(_) => panic!("preview must not connect to the endpoint"),
+        }
     }
 }
