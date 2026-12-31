@@ -13,6 +13,7 @@ mod meeting;
 mod models;
 mod secrets;
 mod shortcut;
+mod trace;
 mod tray;
 mod updates;
 mod windows;

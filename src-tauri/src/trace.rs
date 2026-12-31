@@ -1,0 +1,1629 @@
+#![allow(dead_code)] // trace is wired into ai/commands in a later task; remove then
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::Value;
+
+pub const DEFAULT_MAX_ENTRIES: usize = 30;
+pub const MAX_BODY_BYTES: usize = 64 * 1024;
+pub const MAX_SCREENSHOT_BODY_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_SCREENSHOT_ENTRIES: usize = 5;
+pub const MAX_TOTAL_BYTES: usize = 8 * 1024 * 1024;
+
+const MIN_MAX_ENTRIES: usize = 5;
+const MAX_MAX_ENTRIES: usize = 100;
+const MAX_HEADER_VALUE_BYTES: usize = 1024;
+const MAX_URL_BYTES: usize = 4096;
+const MAX_META_BYTES: usize = 1024;
+const ENTRY_OVERHEAD_BYTES: usize = 256;
+const REDACTED: &str = "<redacted>";
+const IMAGE_OMITTED: &str = "<image omitted>";
+const BEARER_REDACTED: &str = "Bearer <redacted>";
+
+const ALLOWED_HEADERS: [&str; 8] = [
+    "content-type",
+    "accept",
+    "anthropic-version",
+    "user-agent",
+    "authorization",
+    "x-api-key",
+    "x-goog-api-key",
+    "x-opencode-session",
+];
+const SENSITIVE_HEADERS: [&str; 4] = [
+    "authorization",
+    "x-api-key",
+    "x-goog-api-key",
+    "x-opencode-session",
+];
+
+pub struct TraceOptions {
+    pub enabled: bool,
+    pub include_screenshots: bool,
+    pub max_entries: usize,
+}
+
+pub struct TraceRequest {
+    pub kind: &'static str,
+    pub preset: String,
+    pub model: String,
+    pub api: String,
+    pub method: &'static str,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<String>,
+    pub secret: Option<String>,
+}
+
+pub struct TraceOutcome {
+    pub status: Option<u16>,
+    pub response_body: Option<String>,
+    pub error: Option<String>,
+    pub truncated: bool,
+}
+
+pub struct TraceAttempt {
+    seq: u64,
+    generation: u64,
+    include_screenshots: bool,
+    secret: Option<String>,
+    started: Instant,
+    entry: TraceEntry,
+}
+
+#[derive(Clone, Serialize)]
+pub struct TraceHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceEntry {
+    pub seq: u64,
+    pub timestamp_ms: u64,
+    pub kind: String,
+    pub preset: String,
+    pub model: String,
+    pub api: String,
+    pub method: String,
+    pub url: String,
+    pub request_headers: Vec<TraceHeader>,
+    pub request_body: Option<String>,
+    pub request_truncated: bool,
+    pub status: Option<u16>,
+    pub response_body: Option<String>,
+    pub response_truncated: bool,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+    pub image_included: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceSnapshot {
+    pub enabled: bool,
+    pub include_screenshots: bool,
+    pub max_entries: usize,
+    pub total_bytes: usize,
+    pub entries: Vec<TraceEntry>,
+}
+
+#[derive(Clone, Copy)]
+struct Limits {
+    max_entries: usize,
+    total_bytes: usize,
+    body_bytes: usize,
+    screenshot_body_bytes: usize,
+    screenshot_entries: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_entries: MAX_MAX_ENTRIES,
+            total_bytes: MAX_TOTAL_BYTES,
+            body_bytes: MAX_BODY_BYTES,
+            screenshot_body_bytes: MAX_SCREENSHOT_BODY_BYTES,
+            screenshot_entries: MAX_SCREENSHOT_ENTRIES,
+        }
+    }
+}
+
+struct TraceState {
+    options: TraceOptions,
+    generation: u64,
+    next_seq: u64,
+    entries: VecDeque<TraceEntry>,
+    total_bytes: usize,
+    limits: Limits,
+}
+
+impl TraceState {
+    fn new(limits: Limits) -> Self {
+        Self {
+            options: TraceOptions {
+                enabled: false,
+                include_screenshots: false,
+                max_entries: DEFAULT_MAX_ENTRIES.min(limits.max_entries),
+            },
+            generation: 0,
+            next_seq: 1,
+            entries: VecDeque::new(),
+            total_bytes: 0,
+            limits,
+        }
+    }
+}
+
+pub struct Trace {
+    enabled: AtomicBool,
+    state: Mutex<TraceState>,
+}
+
+impl Default for Trace {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Trace {
+    pub fn new() -> Self {
+        Self::from_limits(Limits::default())
+    }
+
+    fn from_limits(limits: Limits) -> Self {
+        Self {
+            enabled: AtomicBool::new(false),
+            state: Mutex::new(TraceState::new(limits)),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_limits(
+        max_entries: usize,
+        total_bytes: usize,
+        body_bytes: usize,
+        screenshot_body_bytes: usize,
+        screenshot_entries: usize,
+    ) -> Self {
+        Self::from_limits(Limits {
+            max_entries,
+            total_bytes,
+            body_bytes,
+            screenshot_body_bytes,
+            screenshot_entries,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, TraceState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn set_options(&self, enabled: bool, include_screenshots: bool, max_entries: usize) {
+        let mut state = self.lock();
+        let max_entries = max_entries
+            .clamp(MIN_MAX_ENTRIES, MAX_MAX_ENTRIES)
+            .min(state.limits.max_entries);
+        state.options.enabled = enabled;
+        state.options.include_screenshots = include_screenshots;
+        state.options.max_entries = max_entries;
+        self.enabled.store(enabled, Ordering::SeqCst);
+        if !enabled {
+            state.entries.clear();
+            state.total_bytes = 0;
+            state.generation = state.generation.wrapping_add(1);
+            return;
+        }
+        if !include_screenshots {
+            let body_limit = state.limits.body_bytes;
+            for entry in state.entries.iter_mut() {
+                strip_images_and_retruncate(entry, body_limit);
+            }
+        }
+        enforce_limits(&mut state);
+    }
+
+    pub fn clear(&self) {
+        let mut state = self.lock();
+        state.entries.clear();
+        state.total_bytes = 0;
+        state.generation = state.generation.wrapping_add(1);
+    }
+
+    pub fn snapshot(&self) -> TraceSnapshot {
+        let state = self.lock();
+        TraceSnapshot {
+            enabled: state.options.enabled,
+            include_screenshots: state.options.include_screenshots,
+            max_entries: state.options.max_entries,
+            total_bytes: state.total_bytes,
+            entries: state.entries.iter().rev().cloned().collect(),
+        }
+    }
+
+    pub fn begin(&self, request: TraceRequest) -> Option<TraceAttempt> {
+        if !self.enabled.load(Ordering::SeqCst) {
+            return None;
+        }
+        let (seq, generation, include_screenshots, limits) = {
+            let mut state = self.lock();
+            if !state.options.enabled {
+                return None;
+            }
+            let seq = state.next_seq;
+            state.next_seq = state.next_seq.wrapping_add(1);
+            (
+                seq,
+                state.generation,
+                state.options.include_screenshots,
+                state.limits,
+            )
+        };
+        let started = Instant::now();
+        let timestamp_ms = now_ms();
+        let secret = normalize_secret(request.secret.as_deref()).map(str::to_string);
+        let secret_ref = secret.as_deref();
+        let url = sanitize_text(&redact_url(&request.url), secret_ref, MAX_URL_BYTES).0;
+        let preset = sanitize_text(&request.preset, secret_ref, MAX_META_BYTES).0;
+        let model = sanitize_text(&request.model, secret_ref, MAX_META_BYTES).0;
+        let api = sanitize_text(&request.api, secret_ref, MAX_META_BYTES).0;
+        let headers = redact_headers(&request.headers, secret_ref);
+        let (request_body, request_truncated) = match request.body.as_deref() {
+            Some(body) => {
+                let (text, truncated) =
+                    sanitize_body(body, secret_ref, include_screenshots, &limits);
+                (Some(text), truncated)
+            }
+            None => (None, false),
+        };
+        let entry = TraceEntry {
+            seq: 0,
+            timestamp_ms,
+            kind: request.kind.to_string(),
+            preset,
+            model,
+            api,
+            method: request.method.to_string(),
+            url,
+            request_headers: headers,
+            request_body,
+            request_truncated,
+            status: None,
+            response_body: None,
+            response_truncated: false,
+            error: None,
+            duration_ms: 0,
+            image_included: false,
+        };
+        Some(TraceAttempt {
+            seq,
+            generation,
+            include_screenshots,
+            secret,
+            started,
+            entry,
+        })
+    }
+
+    pub fn finish(&self, attempt: TraceAttempt, outcome: TraceOutcome) {
+        let (include_screenshots, limits) = {
+            let state = self.lock();
+            if !state.options.enabled || state.generation != attempt.generation {
+                return;
+            }
+            (state.options.include_screenshots, state.limits)
+        };
+        let TraceAttempt {
+            seq,
+            generation,
+            include_screenshots: attempt_included,
+            secret,
+            started,
+            mut entry,
+        } = attempt;
+        let secret_ref = secret.as_deref();
+        if !include_screenshots && attempt_included {
+            if let Some(body) = entry.request_body.take() {
+                let cleaned = scrub_images_body(&body);
+                let (text, truncated) = truncate_text(&cleaned, limits.body_bytes);
+                entry.request_body = Some(text);
+                entry.request_truncated |= truncated;
+            }
+        }
+        let (response_body, mut response_truncated) = match outcome.response_body.as_deref() {
+            Some(body) => {
+                let (text, truncated) =
+                    sanitize_body(body, secret_ref, include_screenshots, &limits);
+                (Some(text), truncated)
+            }
+            None => (None, false),
+        };
+        response_truncated |= outcome.truncated;
+        let error = outcome
+            .error
+            .as_deref()
+            .map(|err| sanitize_text(err, secret_ref, limits.body_bytes).0);
+        entry.response_body = response_body;
+        entry.response_truncated = response_truncated;
+        entry.error = error;
+        entry.status = outcome.status;
+        entry.duration_ms = started
+            .elapsed()
+            .as_millis()
+            .min(u64::MAX as u128) as u64;
+
+        let mut state = self.lock();
+        if !state.options.enabled || state.generation != generation {
+            return;
+        }
+        if !state.options.include_screenshots && include_screenshots {
+            strip_images_and_retruncate(&mut entry, limits.body_bytes);
+        }
+        entry.seq = seq;
+        let keep_images = state.options.include_screenshots;
+        entry.image_included = keep_images
+            && (body_has_image(entry.request_body.as_deref())
+                || body_has_image(entry.response_body.as_deref()));
+        let bytes = entry_size(&entry);
+        if bytes > state.limits.total_bytes {
+            return;
+        }
+        let index = state
+            .entries
+            .iter()
+            .position(|e| e.seq > entry.seq)
+            .unwrap_or(state.entries.len());
+        state.entries.insert(index, entry);
+        state.total_bytes += bytes;
+        enforce_limits(&mut state);
+    }
+
+    pub fn record(&self, request: TraceRequest, outcome: TraceOutcome) {
+        if let Some(attempt) = self.begin(request) {
+            self.finish(attempt, outcome);
+        }
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis().min(u64::MAX as u128) as u64)
+        .unwrap_or(0)
+}
+
+fn enforce_limits(state: &mut TraceState) {
+    while state.entries.len() > state.options.max_entries
+        || state.total_bytes > state.limits.total_bytes
+    {
+        let Some(oldest) = state.entries.pop_front() else {
+            break;
+        };
+        state.total_bytes = state.total_bytes.saturating_sub(entry_size(&oldest));
+    }
+    while state.entries.iter().filter(|e| e.image_included).count()
+        > state.limits.screenshot_entries
+    {
+        let Some(index) = state.entries.iter().position(|e| e.image_included) else {
+            break;
+        };
+        if let Some(removed) = state.entries.remove(index) {
+            state.total_bytes = state.total_bytes.saturating_sub(entry_size(&removed));
+        }
+    }
+    state.total_bytes = state.entries.iter().map(entry_size).sum();
+}
+
+fn entry_size(entry: &TraceEntry) -> usize {
+    let mut size = ENTRY_OVERHEAD_BYTES
+        + entry.kind.len()
+        + entry.preset.len()
+        + entry.model.len()
+        + entry.api.len()
+        + entry.method.len()
+        + entry.url.len();
+    for header in &entry.request_headers {
+        size += header.name.len() + header.value.len();
+    }
+    if let Some(body) = &entry.request_body {
+        size += body.len();
+    }
+    if let Some(body) = &entry.response_body {
+        size += body.len();
+    }
+    if let Some(error) = &entry.error {
+        size += error.len();
+    }
+    size
+}
+
+fn strip_images_and_retruncate(entry: &mut TraceEntry, body_limit: usize) {
+    strip_entry_images(entry);
+    retruncate_bodies(entry, body_limit);
+}
+
+fn retruncate_bodies(entry: &mut TraceEntry, limit: usize) {
+    if let Some(body) = entry.request_body.take() {
+        let (text, truncated) = truncate_text(&body, limit);
+        entry.request_body = Some(text);
+        entry.request_truncated |= truncated;
+    }
+    if let Some(body) = entry.response_body.take() {
+        let (text, truncated) = truncate_text(&body, limit);
+        entry.response_body = Some(text);
+        entry.response_truncated |= truncated;
+    }
+}
+
+pub fn strip_entry_images(entry: &mut TraceEntry) {
+    if let Some(body) = entry.request_body.take() {
+        entry.request_body = Some(scrub_images_body(&body));
+    }
+    if let Some(body) = entry.response_body.take() {
+        entry.response_body = Some(scrub_images_body(&body));
+    }
+    entry.image_included = false;
+}
+
+fn sanitize_body(
+    text: &str,
+    secret: Option<&str>,
+    include_screenshots: bool,
+    limits: &Limits,
+) -> (String, bool) {
+    let redacted = redact_text(text, secret);
+    let cleaned = if include_screenshots {
+        redacted
+    } else {
+        scrub_images_body(&redacted)
+    };
+    let limit = if include_screenshots {
+        limits.screenshot_body_bytes
+    } else {
+        limits.body_bytes
+    };
+    truncate_text(&cleaned, limit)
+}
+
+pub fn append_capped_bytes(target: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
+    let remaining = limit.saturating_sub(target.len());
+    if chunk.len() <= remaining {
+        target.extend_from_slice(chunk);
+        false
+    } else {
+        target.extend_from_slice(&chunk[..remaining]);
+        true
+    }
+}
+
+fn truncate_text(text: &str, limit: usize) -> (String, bool) {
+    if text.len() <= limit {
+        return (text.to_string(), false);
+    }
+    let mut buf = Vec::with_capacity(limit);
+    let truncated = append_capped_bytes(&mut buf, text.as_bytes(), limit);
+    match std::str::from_utf8(&buf) {
+        Ok(valid) => (valid.to_string(), truncated),
+        Err(err) => (
+            String::from_utf8_lossy(&buf[..err.valid_up_to()]).into_owned(),
+            truncated,
+        ),
+    }
+}
+
+pub fn sanitize_text(text: &str, secret: Option<&str>, limit: usize) -> (String, bool) {
+    let redacted = redact_text(text, secret);
+    truncate_text(&redacted, limit)
+}
+
+fn normalize_secret(secret: Option<&str>) -> Option<&str> {
+    secret.filter(|s| !s.is_empty() && s.len() >= 8)
+}
+
+fn redact_text(text: &str, secret: Option<&str>) -> String {
+    let base = match normalize_secret(secret) {
+        Some(secret) if text.contains(secret) => text.replace(secret, REDACTED),
+        _ => text.to_string(),
+    };
+    mask_patterns(&base)
+}
+
+pub fn redact_url(url: &str) -> String {
+    let cut = url.find(['?', '#']).unwrap_or(url.len());
+    url[..cut].to_string()
+}
+
+pub fn redact_headers(headers: &[(String, String)], secret: Option<&str>) -> Vec<TraceHeader> {
+    let mut out = Vec::new();
+    for (name, value) in headers {
+        let trimmed = name.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if !ALLOWED_HEADERS.contains(&lower.as_str()) {
+            continue;
+        }
+        let value = if SENSITIVE_HEADERS.contains(&lower.as_str()) {
+            if value.trim().is_empty() {
+                String::new()
+            } else {
+                REDACTED.to_string()
+            }
+        } else {
+            sanitize_text(value, secret, MAX_HEADER_VALUE_BYTES).0
+        };
+        out.push(TraceHeader {
+            name: trimmed.to_string(),
+            value,
+        });
+    }
+    out
+}
+
+fn starts_ci(bytes: &[u8], pos: usize, pat: &[u8]) -> bool {
+    bytes.len() >= pos + pat.len() && bytes[pos..pos + pat.len()].eq_ignore_ascii_case(pat)
+}
+
+fn push_replacement(
+    out: &mut Option<String>,
+    text: &str,
+    last: &mut usize,
+    start: usize,
+    end: usize,
+    replacement: &str,
+) {
+    let buffer = out.get_or_insert_with(|| String::with_capacity(text.len()));
+    buffer.push_str(&text[*last..start]);
+    buffer.push_str(replacement);
+    *last = end;
+}
+
+fn bearer_end(text: &str, start: usize) -> Option<usize> {
+    let mut i = start + 6;
+    let ws_start = i;
+    while i < text.len() {
+        let ch = text[i..].chars().next()?;
+        if ch.is_whitespace() {
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if i == ws_start || i >= text.len() {
+        return None;
+    }
+    let token_start = i;
+    while i < text.len() {
+        let ch = text[i..].chars().next()?;
+        if ch.is_whitespace() {
+            break;
+        }
+        i += ch.len_utf8();
+    }
+    if i == token_start {
+        None
+    } else {
+        Some(i)
+    }
+}
+
+fn take_token(bytes: &[u8], start: usize) -> usize {
+    let mut end = start;
+    while end < bytes.len()
+        && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_' || bytes[end] == b'-')
+    {
+        end += 1;
+    }
+    end
+}
+
+fn is_value_end(ch: char) -> bool {
+    ch.is_whitespace()
+        || matches!(ch, '&' | '"' | '\'' | ',' | ';' | ')' | ']' | '}' | '`')
+}
+
+fn key_value_match(text: &str, bytes: &[u8], i: usize) -> Option<(usize, usize)> {
+    const NAMES: [&[u8]; 5] = [b"access_token", b"api_key", b"apikey", b"token", b"key"];
+    for name in NAMES {
+        if starts_ci(bytes, i, name) && bytes.get(i + name.len()) == Some(&b'=') {
+            let value_start = i + name.len() + 1;
+            let mut end = value_start;
+            while end < text.len() {
+                let ch = text[end..].chars().next()?;
+                if is_value_end(ch) {
+                    break;
+                }
+                end += ch.len_utf8();
+            }
+            if end > value_start {
+                return Some((name.len(), end));
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn mask_patterns(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out: Option<String> = None;
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if starts_ci(bytes, i, b"Bearer") {
+            if let Some(end) = bearer_end(text, i) {
+                push_replacement(&mut out, text, &mut last, i, end, BEARER_REDACTED);
+                i = end;
+                continue;
+            }
+        }
+        if starts_ci(bytes, i, b"sk-") {
+            let end = take_token(bytes, i + 3);
+            if end > i + 3 {
+                push_replacement(&mut out, text, &mut last, i, end, REDACTED);
+                i = end;
+                continue;
+            }
+        }
+        if starts_ci(bytes, i, b"AIza") {
+            let end = take_token(bytes, i + 4);
+            if end > i + 4 {
+                push_replacement(&mut out, text, &mut last, i, end, REDACTED);
+                i = end;
+                continue;
+            }
+        }
+        if let Some((name_len, end)) = key_value_match(text, bytes, i) {
+            let value_start = i + name_len + 1;
+            let buffer = out.get_or_insert_with(|| String::with_capacity(text.len()));
+            buffer.push_str(&text[last..i]);
+            buffer.push_str(&text[i..value_start]);
+            buffer.push_str(REDACTED);
+            last = end;
+            i = end;
+            continue;
+        }
+        let ch = text[i..].chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    match out {
+        Some(mut buffer) => {
+            buffer.push_str(&text[last..]);
+            buffer
+        }
+        None => text.to_string(),
+    }
+}
+
+fn contains_data_uri(text: &str) -> bool {
+    const NEEDLE: &[u8] = b"data:image/";
+    let bytes = text.as_bytes();
+    bytes.len() >= NEEDLE.len()
+        && bytes
+            .windows(NEEDLE.len())
+            .any(|window| window.eq_ignore_ascii_case(NEEDLE))
+}
+
+fn is_data_uri_end(b: u8) -> bool {
+    b.is_ascii_whitespace()
+        || matches!(b, b'"' | b'\'' | b')' | b']' | b'}' | b'`' | b'\\')
+}
+
+fn mask_data_uris(text: &str) -> Option<String> {
+    const NEEDLE: &[u8] = b"data:image/";
+    let bytes = text.as_bytes();
+    if bytes.len() < NEEDLE.len() {
+        return None;
+    }
+    let mut out: Option<String> = None;
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i + NEEDLE.len() <= bytes.len() {
+        if bytes[i..i + NEEDLE.len()].eq_ignore_ascii_case(NEEDLE) {
+            let mut end = i + NEEDLE.len();
+            while end < bytes.len() && !is_data_uri_end(bytes[end]) {
+                end += 1;
+            }
+            let buffer = out.get_or_insert_with(|| String::with_capacity(text.len()));
+            buffer.push_str(&text[last..i]);
+            buffer.push_str(IMAGE_OMITTED);
+            last = end;
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    let mut buffer = out?;
+    buffer.push_str(&text[last..]);
+    Some(buffer)
+}
+
+pub fn omit_images_in_text(text: &str) -> String {
+    mask_data_uris(text).unwrap_or_else(|| text.to_string())
+}
+
+fn omit_images_value(value: &mut Value) -> bool {
+    match value {
+        Value::String(text) => match mask_data_uris(text) {
+            Some(masked) => {
+                *text = masked;
+                true
+            }
+            None => false,
+        },
+        Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                changed |= omit_images_value(item);
+            }
+            changed
+        }
+        Value::Object(map) => {
+            let mut changed = false;
+            for key in ["source", "inline_data", "inlineData"] {
+                if let Some(Value::Object(obj)) = map.get_mut(key) {
+                    if let Some(Value::String(data)) = obj.get_mut("data") {
+                        if !data.is_empty() && data != IMAGE_OMITTED {
+                            *data = IMAGE_OMITTED.to_string();
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            for child in map.values_mut() {
+                changed |= omit_images_value(child);
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
+pub fn omit_images_from_json(value: &mut Value) {
+    omit_images_value(value);
+}
+
+fn scrub_images_body(text: &str) -> String {
+    let masked = omit_images_in_text(text);
+    if let Ok(mut value) = serde_json::from_str::<Value>(&masked) {
+        if omit_images_value(&mut value) {
+            if let Ok(serialized) = serde_json::to_string(&value) {
+                return serialized;
+            }
+        }
+    }
+    masked
+}
+
+fn value_has_image(value: &Value) -> bool {
+    match value {
+        Value::String(text) => contains_data_uri(text),
+        Value::Array(items) => items.iter().any(value_has_image),
+        Value::Object(map) => {
+            for key in ["source", "inline_data", "inlineData"] {
+                if let Some(Value::Object(obj)) = map.get(key) {
+                    if let Some(Value::String(data)) = obj.get("data") {
+                        if !data.is_empty() && data != IMAGE_OMITTED {
+                            return true;
+                        }
+                    }
+                }
+            }
+            map.values().any(value_has_image)
+        }
+        _ => false,
+    }
+}
+
+fn body_has_image(text: Option<&str>) -> bool {
+    let Some(text) = text else {
+        return false;
+    };
+    if contains_data_uri(text) {
+        return true;
+    }
+    serde_json::from_str::<Value>(text)
+        .map(|value| value_has_image(&value))
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::thread;
+
+    fn req(kind: &'static str, preset: &str, body: Option<String>) -> TraceRequest {
+        TraceRequest {
+            kind,
+            preset: preset.to_string(),
+            model: "model-1".to_string(),
+            api: "chat".to_string(),
+            method: "POST",
+            url: "https://api.example.com/v1/chat?key=leak".to_string(),
+            headers: vec![
+                ("Content-Type".to_string(), "application/json".to_string()),
+            ],
+            body,
+            secret: None,
+        }
+    }
+
+    fn outcome(response: Option<String>) -> TraceOutcome {
+        TraceOutcome {
+            status: Some(200),
+            response_body: response,
+            error: None,
+            truncated: false,
+        }
+    }
+
+    fn header_value<'a>(headers: &'a [TraceHeader], name: &str) -> Option<&'a str> {
+        headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case(name))
+            .map(|h| h.value.as_str())
+    }
+
+    #[test]
+    fn disabled_begin_none_and_empty_snapshot() {
+        let trace = Trace::new();
+        let snap = trace.snapshot();
+        assert!(!snap.enabled);
+        assert!(!snap.include_screenshots);
+        assert_eq!(snap.max_entries, DEFAULT_MAX_ENTRIES);
+        assert_eq!(snap.max_entries, 30);
+        assert!(snap.entries.is_empty());
+        assert_eq!(snap.total_bytes, 0);
+
+        assert!(trace.begin(req("generate", "custom", None)).is_none());
+        trace.record(req("generate", "custom", Some("x".into())), outcome(Some("y".into())));
+        assert!(trace.snapshot().entries.is_empty());
+    }
+
+    #[test]
+    fn fields_serde_and_snapshot_shape() {
+        assert_eq!(MAX_BODY_BYTES, 64 * 1024);
+        assert_eq!(MAX_SCREENSHOT_BODY_BYTES, 2 * 1024 * 1024);
+        assert_eq!(MAX_SCREENSHOT_ENTRIES, 5);
+        assert_eq!(MAX_TOTAL_BYTES, 8 * 1024 * 1024);
+
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        trace.record(
+            TraceRequest {
+                kind: "stream",
+                preset: "custom".into(),
+                model: "m-1".into(),
+                api: "anthropic".into(),
+                method: "POST",
+                url: "https://api.example.com/v1/messages?beta=true#frag".into(),
+                headers: vec![(
+                    "Content-Type".into(),
+                    "application/json".into(),
+                )],
+                body: Some("{\"a\":1}".into()),
+                secret: None,
+            },
+            TraceOutcome {
+                status: Some(201),
+                response_body: Some("ok".into()),
+                error: None,
+                truncated: false,
+            },
+        );
+        let snap = trace.snapshot();
+        assert!(snap.enabled);
+        assert!(!snap.include_screenshots);
+        assert_eq!(snap.max_entries, 30);
+        assert_eq!(snap.entries.len(), 1);
+        let e = &snap.entries[0];
+        assert_eq!(e.seq, 1);
+        assert!(e.timestamp_ms > 0);
+        assert_eq!(e.kind, "stream");
+        assert_eq!(e.preset, "custom");
+        assert_eq!(e.model, "m-1");
+        assert_eq!(e.api, "anthropic");
+        assert_eq!(e.method, "POST");
+        assert_eq!(e.url, "https://api.example.com/v1/messages");
+        assert_eq!(e.request_headers.len(), 1);
+        assert_eq!(e.request_headers[0].name, "Content-Type");
+        assert_eq!(e.request_headers[0].value, "application/json");
+        assert_eq!(e.request_body.as_deref(), Some("{\"a\":1}"));
+        assert!(!e.request_truncated);
+        assert_eq!(e.status, Some(201));
+        assert_eq!(e.response_body.as_deref(), Some("ok"));
+        assert!(!e.response_truncated);
+        assert!(e.error.is_none());
+        assert!(!e.image_included);
+
+        let json = serde_json::to_string(&snap).unwrap();
+        for key in [
+            "timestampMs",
+            "requestHeaders",
+            "requestBody",
+            "requestTruncated",
+            "responseBody",
+            "responseTruncated",
+            "durationMs",
+            "imageIncluded",
+            "includeScreenshots",
+            "maxEntries",
+            "totalBytes",
+        ] {
+            assert!(json.contains(&format!("\"{key}\"")), "missing {key} in {json}");
+        }
+        assert!(!json.contains("\"secret\""));
+    }
+
+    #[test]
+    fn set_options_disable_and_clear_generation() {
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        trace.record(req("generate", "custom", None), outcome(Some("ok".into())));
+        assert_eq!(trace.snapshot().entries.len(), 1);
+
+        let attempt = trace.begin(req("generate", "custom", None)).unwrap();
+        trace.set_options(false, false, 30);
+        assert!(!trace.snapshot().enabled);
+        assert!(trace.snapshot().entries.is_empty());
+        assert_eq!(trace.snapshot().total_bytes, 0);
+        trace.finish(attempt, outcome(Some("late".into())));
+        assert!(trace.snapshot().entries.is_empty());
+
+        trace.set_options(true, false, 30);
+        assert!(trace.snapshot().entries.is_empty());
+
+        let attempt = trace.begin(req("generate", "custom", None)).unwrap();
+        trace.clear();
+        trace.set_options(true, false, 30);
+        trace.finish(attempt, outcome(Some("late".into())));
+        assert!(trace.snapshot().entries.is_empty());
+
+        trace.record(req("generate", "custom", None), outcome(Some("ok".into())));
+        trace.clear();
+        let snap = trace.snapshot();
+        assert!(snap.enabled);
+        assert_eq!(snap.max_entries, 30);
+        assert!(snap.entries.is_empty());
+        assert_eq!(snap.total_bytes, 0);
+    }
+
+    #[test]
+    fn max_entries_clamp_shrink_and_options_change_inflight() {
+        let trace = Trace::new();
+        trace.set_options(true, false, 1);
+        assert_eq!(trace.snapshot().max_entries, 5);
+        trace.set_options(true, false, 101);
+        assert_eq!(trace.snapshot().max_entries, 100);
+        trace.set_options(true, false, 10);
+        for _ in 0..10 {
+            trace.record(req("generate", "custom", None), outcome(None));
+        }
+        assert_eq!(trace.snapshot().entries.len(), 10);
+        let before = trace.snapshot().total_bytes;
+        trace.set_options(true, false, 5);
+        let snap = trace.snapshot();
+        assert_eq!(snap.max_entries, 5);
+        assert_eq!(snap.entries.len(), 5);
+        assert_eq!(
+            snap.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![10, 9, 8, 7, 6]
+        );
+        assert!(snap.total_bytes < before);
+
+        let attempt = trace.begin(req("generate", "custom", None)).unwrap();
+        trace.set_options(true, false, 5);
+        trace.finish(attempt, outcome(None));
+        assert_eq!(trace.snapshot().entries.len(), 5);
+    }
+
+    #[test]
+    fn with_limits_max_entries_ceiling_and_oversized_entry_dropped() {
+        let trace = Trace::with_limits(
+            3,
+            MAX_TOTAL_BYTES,
+            MAX_BODY_BYTES,
+            MAX_SCREENSHOT_BODY_BYTES,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        trace.set_options(true, false, 30);
+        assert_eq!(trace.snapshot().max_entries, 3);
+        for _ in 0..5 {
+            trace.record(req("generate", "custom", None), outcome(None));
+        }
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 3);
+        assert_eq!(
+            snap.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![5, 4, 3]
+        );
+
+        let tiny = Trace::with_limits(
+            100,
+            100,
+            MAX_BODY_BYTES,
+            MAX_SCREENSHOT_BODY_BYTES,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        tiny.set_options(true, false, 30);
+        tiny.record(req("generate", "custom", None), outcome(None));
+        let snap = tiny.snapshot();
+        assert!(snap.entries.is_empty());
+        assert_eq!(snap.total_bytes, 0);
+    }
+
+    #[test]
+    fn total_bytes_cap_evicts_oldest_and_accounting_matches() {
+        let trace = Trace::with_limits(
+            100,
+            1500,
+            MAX_BODY_BYTES,
+            MAX_SCREENSHOT_BODY_BYTES,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        trace.set_options(true, false, 30);
+        for i in 0..5 {
+            let body = format!("body-{i}-{}", "x".repeat(400));
+            trace.record(
+                req("models", "custom", Some(body)),
+                outcome(Some("ok".into())),
+            );
+        }
+        let snap = trace.snapshot();
+        assert!(snap.total_bytes <= 1500);
+        assert!(snap.total_bytes > 0);
+        assert!(snap.entries.len() >= 1);
+        assert!(snap.entries.len() < 5);
+        assert!(snap.entries.iter().any(|e| {
+            e.request_body
+                .as_deref()
+                .is_some_and(|b| b.starts_with("body-4-"))
+        }));
+        assert!(!snap.entries.iter().any(|e| {
+            e.request_body
+                .as_deref()
+                .is_some_and(|b| b.starts_with("body-0-"))
+        }));
+        let sum: usize = snap.entries.iter().map(super::entry_size).sum();
+        assert_eq!(snap.total_bytes, sum);
+        assert!(snap.entries.windows(2).all(|w| w[0].seq > w[1].seq));
+    }
+
+    #[test]
+    fn append_capped_bytes_and_utf8_truncation() {
+        let mut buf = Vec::new();
+        assert!(!append_capped_bytes(&mut buf, b"abc", 3));
+        assert_eq!(buf, b"abc");
+        assert!(append_capped_bytes(&mut buf, b"de", 3));
+        assert_eq!(buf.len(), 3);
+
+        let mut buf = Vec::new();
+        assert!(append_capped_bytes(&mut buf, "가나".as_bytes(), 4));
+        assert_eq!(buf.len(), 4);
+        let lossy = String::from_utf8_lossy(&buf);
+        assert!(lossy.starts_with('가'));
+
+        let mut buf = Vec::new();
+        assert!(!append_capped_bytes(&mut buf, "가".as_bytes(), 3));
+        assert_eq!(buf.len(), 3);
+
+        let (text, trunc) = sanitize_text("abcdef", None, 3);
+        assert_eq!(text, "abc");
+        assert!(trunc);
+        let (text, trunc) = sanitize_text("abc", None, 3);
+        assert_eq!(text, "abc");
+        assert!(!trunc);
+
+        let trace = Trace::with_limits(
+            100,
+            MAX_TOTAL_BYTES,
+            20,
+            50,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        trace.set_options(true, false, 30);
+        trace.record(
+            req("generate", "custom", Some("가".repeat(20))),
+            TraceOutcome {
+                status: Some(200),
+                response_body: Some("😀".repeat(20)),
+                error: None,
+                truncated: false,
+            },
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert!(e.request_truncated);
+        assert_eq!(e.request_body.as_deref(), Some("가".repeat(6).as_str()));
+        assert!(e.response_truncated);
+        assert_eq!(e.response_body.as_deref(), Some("😀".repeat(5).as_str()));
+
+        let trace = Trace::with_limits(
+            100,
+            MAX_TOTAL_BYTES,
+            20,
+            50,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        trace.set_options(true, true, 30);
+        trace.record(
+            req("generate", "custom", Some("b".repeat(100))),
+            TraceOutcome {
+                status: Some(200),
+                response_body: Some("c".repeat(100)),
+                error: None,
+                truncated: true,
+            },
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert!(e.request_truncated);
+        assert_eq!(e.request_body.as_deref().map(str::len), Some(50));
+        assert!(e.response_truncated);
+        assert_eq!(e.response_body.as_deref().map(str::len), Some(50));
+        assert!(!e.image_included);
+    }
+
+    #[test]
+    fn url_redaction() {
+        assert_eq!(
+            redact_url("https://h/p?a=1&key=secret#frag"),
+            "https://h/p"
+        );
+        assert_eq!(redact_url("https://h/p#frag?x=1"), "https://h/p");
+        assert_eq!(redact_url("https://h/p"), "https://h/p");
+    }
+
+    #[test]
+    fn header_redaction_allowlist_and_truncation() {
+        let headers = redact_headers(
+            &[
+                ("Content-Type".to_string(), "application/json".to_string()),
+                (
+                    "Authorization".to_string(),
+                    "Bearer sk-live-1234567890".to_string(),
+                ),
+                ("x-api-key".to_string(), "".to_string()),
+                (
+                    "X-Goog-Api-Key".to_string(),
+                    "AIzaSecret1234567890".to_string(),
+                ),
+                ("x-opencode-session".to_string(), "session-xyz".to_string()),
+                ("anthropic-version".to_string(), "2023-06-01".to_string()),
+                ("Accept".to_string(), "text/event-stream".to_string()),
+                ("User-Agent".to_string(), "Cue/1.0".to_string()),
+                ("X-Drop".to_string(), "drop-me".to_string()),
+            ],
+            None,
+        );
+        assert_eq!(headers.len(), 8);
+        assert_eq!(header_value(&headers, "authorization"), Some("<redacted>"));
+        assert_eq!(header_value(&headers, "x-api-key"), Some(""));
+        assert_eq!(
+            header_value(&headers, "x-goog-api-key"),
+            Some("<redacted>")
+        );
+        assert_eq!(
+            header_value(&headers, "x-opencode-session"),
+            Some("<redacted>")
+        );
+        assert_eq!(
+            header_value(&headers, "content-type"),
+            Some("application/json")
+        );
+        assert_eq!(
+            header_value(&headers, "anthropic-version"),
+            Some("2023-06-01")
+        );
+        assert_eq!(
+            header_value(&headers, "accept"),
+            Some("text/event-stream")
+        );
+        assert_eq!(header_value(&headers, "user-agent"), Some("Cue/1.0"));
+        assert!(header_value(&headers, "x-drop").is_none());
+
+        let long = format!("secret=12345678 Bearer abc {}", "z".repeat(3000));
+        let headers = redact_headers(
+            &[("User-Agent".to_string(), long)],
+            Some("12345678"),
+        );
+        assert_eq!(headers.len(), 1);
+        assert!(!headers[0].value.contains("12345678"));
+        assert!(!headers[0].value.contains("abc"));
+        assert!(headers[0].value.contains("<redacted>"));
+        assert!(headers[0].value.len() <= MAX_HEADER_VALUE_BYTES);
+    }
+
+    #[test]
+    fn secret_and_pattern_masking_in_body_and_error() {
+        let (out, trunc) = sanitize_text(
+            "Bearer tok_ABC-123 sk-proj-abc_123 AIzaSyABC-123 KEY=v1&api_key=v2&apikey=v3&token=v4&access_token=v5&refresh_token=v6 None",
+            None,
+            MAX_BODY_BYTES,
+        );
+        assert!(!trunc);
+        for leaked in [
+            "tok_ABC-123",
+            "sk-proj-abc_123",
+            "AIzaSyABC-123",
+            "v1",
+            "v2",
+            "v3",
+            "v4",
+            "v5",
+            "v6",
+        ] {
+            assert!(!out.contains(leaked), "leaked {leaked} in {out}");
+        }
+        assert!(out.contains("Bearer <redacted>"));
+        assert!(out.contains("KEY=<redacted>"));
+        assert!(out.contains("api_key=<redacted>"));
+        assert!(out.contains("apikey=<redacted>"));
+        assert!(out.contains("token=<redacted>"));
+        assert!(out.contains("access_token=<redacted>"));
+        assert!(out.contains("refresh_token=<redacted>"));
+        assert!(out.contains("None"));
+
+        let (out, _) = sanitize_text("bearer lowercase-token", None, 100);
+        assert_eq!(out, "Bearer <redacted>");
+
+        assert_eq!(sanitize_text("x 12345678 y", Some("12345678"), 100).0, "x <redacted> y");
+        assert_eq!(sanitize_text("short value", Some("short"), 100).0, "short value");
+        assert_eq!(sanitize_text("plain sk-abcdefgh", Some(""), 100).0, "plain <redacted>");
+        assert_eq!(sanitize_text("hello world", Some(""), 100).0, "hello world");
+
+        let secret = "SUPER-SECRET-SENTINEL-KEY-123456";
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        trace.record(
+            TraceRequest {
+                kind: "generate",
+                preset: "custom".into(),
+                model: "model-1".into(),
+                api: "chat".into(),
+                method: "POST",
+                url: "https://api.example.com/v1/chat?key=leakme&alt=sse#frag".into(),
+                headers: vec![
+                    ("Authorization".into(), "Bearer sk-in-header-12345".into()),
+                    ("x-api-key".into(), "header-secret-value".into()),
+                    ("x-goog-api-key".into(), "AIzaHeaderSecret".into()),
+                    ("x-opencode-session".into(), "header-session".into()),
+                    ("Content-Type".into(), "application/json".into()),
+                    ("X-Custom".into(), "drop-this".into()),
+                ],
+                body: Some(format!(
+                    "{{\"note\":\"{secret}\",\"visible\":\"visible-text\"}}"
+                )),
+                secret: Some(secret.to_string()),
+            },
+            TraceOutcome {
+                status: Some(200),
+                response_body: Some(format!(
+                    "failure Bearer tok123 sk-abc123 AIzaXYZ987 api_key=myvalue123 exact={secret} keep=tail"
+                )),
+                error: Some(format!("error token=errval123 {secret}")),
+                truncated: false,
+            },
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert_eq!(e.url, "https://api.example.com/v1/chat");
+        let rb = e.request_body.as_deref().unwrap();
+        assert!(rb.contains("visible-text"));
+        assert!(!rb.contains(secret));
+        assert!(rb.contains("<redacted>"));
+        let rsp = e.response_body.as_deref().unwrap();
+        assert!(rsp.contains("keep=tail"));
+        assert!(rsp.contains("Bearer <redacted>"));
+        assert!(rsp.contains("api_key=<redacted>"));
+        let err = e.error.as_deref().unwrap();
+        assert!(err.contains("token=<redacted>"));
+        assert!(!err.contains(secret));
+
+        let json = serde_json::to_string(&snap).unwrap();
+        for leaked in [
+            secret,
+            "leakme",
+            "sk-in-header-12345",
+            "header-secret-value",
+            "AIzaHeaderSecret",
+            "header-session",
+            "drop-this",
+            "tok123",
+            "sk-abc123",
+            "AIzaXYZ987",
+            "myvalue123",
+            "errval123",
+        ] {
+            assert!(!json.contains(leaked), "snapshot leaked {leaked}: {json}");
+        }
+        assert!(json.contains("<redacted>"));
+    }
+
+    #[test]
+    fn omit_images_from_json_and_text() {
+        let mut v = serde_json::json!({
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}},
+                {"inline_data": {"mime_type": "image/png", "data": "R09P"}},
+                {"inlineData": {"data": "Q0FN"}},
+                {"image_url": {"url": "data:image/png;base64,WFla"}}
+            ],
+            "text": "hello"
+        });
+        omit_images_from_json(&mut v);
+        let s = serde_json::to_string(&v).unwrap();
+        for leaked in ["QUJD", "R09P", "Q0FN", "WFla", "data:image/"] {
+            assert!(!s.contains(leaked), "leaked {leaked}: {s}");
+        }
+        assert!(s.contains("hello"));
+        assert_eq!(s.matches("<image omitted>").count(), 4);
+
+        let masked = omit_images_in_text("a data:image/png;base64,AAAA)b");
+        assert_eq!(masked, "a <image omitted>)b");
+        assert_eq!(omit_images_in_text(&masked), masked);
+    }
+
+    #[test]
+    fn images_omitted_by_default_and_included_when_enabled() {
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        let req_body = r#"{"messages":[{"content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,QUJDREVGRw=="}},{"type":"text","text":"hello-after"}]}]}"#;
+        let resp_body = r#"{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJDREVGRw=="}},{"inline_data":{"data":"R09PR0xFQkFTRTY0"}},{"inlineData":{"data":"Q0FNRUxEQVNF"}},{"type":"text","text":"show-me"}]}"#;
+        trace.record(
+            req("generate", "custom", Some(req_body.to_string())),
+            outcome(Some(resp_body.to_string())),
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert!(!e.image_included);
+        let rb = e.request_body.as_deref().unwrap();
+        assert!(rb.contains("<image omitted>"));
+        assert!(!rb.contains("data:image"));
+        assert!(!rb.contains("QUJDREVGRw=="));
+        assert!(rb.contains("hello-after"));
+        let rsp = e.response_body.as_deref().unwrap();
+        assert!(rsp.contains("<image omitted>"));
+        for leaked in ["QUJDREVGRw==", "R09PR0xFQkFTRTY0", "Q0FNRUxEQVNF"] {
+            assert!(!rsp.contains(leaked));
+        }
+        assert!(rsp.contains("show-me"));
+        assert!(!e.request_truncated);
+        assert!(!e.response_truncated);
+
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        let rb = r#"{"image":"data:image/png;base64,QUJDREVGRw==","text":"keep"}"#;
+        let rsp = r#"{"source":{"data":"QUJDREVGRw=="},"text":"ok"}"#;
+        trace.record(
+            req("generate", "custom", Some(rb.to_string())),
+            outcome(Some(rsp.to_string())),
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert!(e.image_included);
+        assert!(e
+            .request_body
+            .as_deref()
+            .unwrap()
+            .contains("data:image/png;base64,QUJDREVGRw=="));
+        assert!(e
+            .response_body
+            .as_deref()
+            .unwrap()
+            .contains("QUJDREVGRw=="));
+        assert!(!e.request_truncated);
+        assert!(!e.response_truncated);
+
+        trace.record(
+            req("generate", "custom", Some("{\"text\":\"no image\"}".into())),
+            outcome(Some("{\"ok\":true}".into())),
+        );
+        let snap = trace.snapshot();
+        assert!(!snap.entries[0].image_included);
+
+        trace.set_options(true, false, 30);
+        let snap = trace.snapshot();
+        assert!(snap.entries.iter().all(|e| !e.image_included));
+        let cleaned = snap
+            .entries
+            .iter()
+            .find(|e| {
+                e.request_body
+                    .as_deref()
+                    .is_some_and(|b| b.contains("keep"))
+            })
+            .unwrap();
+        let rb = cleaned.request_body.as_deref().unwrap();
+        assert!(rb.contains("<image omitted>"));
+        assert!(!rb.contains("data:image"));
+        assert!(!rb.contains("QUJDREVGRw=="));
+        let rsp = cleaned.response_body.as_deref().unwrap();
+        assert!(rsp.contains("<image omitted>"));
+        assert!(!rsp.contains("QUJDREVGRw=="));
+    }
+
+    #[test]
+    fn image_omission_before_truncation_and_option_flip_inflight() {
+        let trace = Trace::with_limits(
+            100,
+            MAX_TOTAL_BYTES,
+            80,
+            MAX_SCREENSHOT_BODY_BYTES,
+            MAX_SCREENSHOT_ENTRIES,
+        );
+        trace.set_options(true, false, 30);
+        let big = "A".repeat(300);
+        let body = format!(
+            "{{\"img\":\"data:image/png;base64,{big}\",\"text\":\"KEEP-ME-AFTER\"}}"
+        );
+        trace.record(
+            req("generate", "custom", Some(body)),
+            outcome(Some("ok".into())),
+        );
+        let snap = trace.snapshot();
+        let e = &snap.entries[0];
+        assert!(!e.request_truncated);
+        let rb = e.request_body.as_deref().unwrap();
+        assert!(rb.contains("KEEP-ME-AFTER"));
+        assert!(rb.contains("<image omitted>"));
+        assert!(!rb.contains("AAAA"));
+
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        let attempt = trace
+            .begin(req(
+                "generate",
+                "custom",
+                Some("{\"image\":\"data:image/png;base64,QUJD\"}".into()),
+            ))
+            .unwrap();
+        trace.set_options(true, false, 30);
+        trace.finish(
+            attempt,
+            outcome(Some(
+                "{\"source\":{\"data\":\"QUJDREVGRw==\"},\"text\":\"kept\"}".into(),
+            )),
+        );
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        let e = &snap.entries[0];
+        assert!(!e.image_included);
+        let rb = e.request_body.as_deref().unwrap();
+        assert!(rb.contains("<image omitted>"));
+        assert!(!rb.contains("data:image"));
+        assert!(!rb.contains("QUJD"));
+        let rsp = e.response_body.as_deref().unwrap();
+        assert!(rsp.contains("<image omitted>"));
+        assert!(!rsp.contains("QUJDREVGRw=="));
+        assert!(rsp.contains("kept"));
+
+        let mut cloned = snap.entries[0].clone();
+        strip_entry_images(&mut cloned);
+        assert!(!cloned.image_included);
+    }
+
+    #[test]
+    fn screenshot_entries_capped_at_five_keeping_text_entries() {
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        for i in 1..=6 {
+            let body = format!("{{\"image\":\"data:image/png;base64,IMG{i}\"}}");
+            trace.record(
+                req("generate", "custom", Some(body)),
+                outcome(Some("ok".into())),
+            );
+        }
+        trace.record(
+            req("generate", "custom", Some("plain-text".into())),
+            outcome(Some("ok".into())),
+        );
+        let image = "{\"image\":\"data:image/png;base64,IMG8\"}";
+        trace.record(
+            req("generate", "custom", Some(image.into())),
+            outcome(Some("ok".into())),
+        );
+        let snap = trace.snapshot();
+        assert_eq!(
+            snap.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![8, 7, 6, 5, 4, 3]
+        );
+        assert_eq!(
+            snap.entries.iter().filter(|e| e.image_included).count(),
+            MAX_SCREENSHOT_ENTRIES
+        );
+        let text_entry = snap.entries.iter().find(|e| e.seq == 7).unwrap();
+        assert!(!text_entry.image_included);
+        assert_eq!(text_entry.request_body.as_deref(), Some("plain-text"));
+    }
+
+    #[test]
+    fn concurrent_record_snapshot_clear_no_panic_and_ordered() {
+        let trace = Arc::new(Trace::new());
+        trace.set_options(true, false, 100);
+        let mut workers = Vec::new();
+        for t in 0..4 {
+            let trace = Arc::clone(&trace);
+            workers.push(thread::spawn(move || {
+                for i in 0..30 {
+                    trace.record(
+                        req("generate", "custom", Some(format!("t{t}-i{i}"))),
+                        outcome(Some("ok".into())),
+                    );
+                }
+            }));
+        }
+        let reader = {
+            let trace = Arc::clone(&trace);
+            thread::spawn(move || {
+                for _ in 0..100 {
+                    let snap = trace.snapshot();
+                    assert!(snap.total_bytes <= MAX_TOTAL_BYTES);
+                    assert!(snap.entries.len() <= snap.max_entries);
+                    assert!(snap.entries.windows(2).all(|w| w[0].seq > w[1].seq));
+                }
+            })
+        };
+        for w in workers {
+            w.join().unwrap();
+        }
+        reader.join().unwrap();
+        let snap = trace.snapshot();
+        assert_eq!(snap.entries.len(), 100);
+        assert_eq!(snap.entries.first().unwrap().seq, 120);
+        assert_eq!(snap.entries.last().unwrap().seq, 21);
+        assert!(snap.entries.windows(2).all(|w| w[0].seq > w[1].seq));
+        assert!(snap.total_bytes <= MAX_TOTAL_BYTES);
+
+        let clearer = {
+            let trace = Arc::clone(&trace);
+            thread::spawn(move || {
+                for i in 0..40 {
+                    if i % 3 == 0 {
+                        trace.clear();
+                    }
+                    trace.record(req("models", "custom", None), outcome(None));
+                }
+            })
+        };
+        let snapshotter = {
+            let trace = Arc::clone(&trace);
+            thread::spawn(move || {
+                for _ in 0..100 {
+                    let snap = trace.snapshot();
+                    assert!(snap.entries.windows(2).all(|w| w[0].seq > w[1].seq));
+                    assert!(snap.entries.len() <= snap.max_entries);
+                    assert!(snap.total_bytes <= MAX_TOTAL_BYTES);
+                }
+            })
+        };
+        clearer.join().unwrap();
+        snapshotter.join().unwrap();
+        for _ in 0..2 {
+            trace.record(req("generate", "custom", None), outcome(None));
+        }
+        let snap = trace.snapshot();
+        assert!(snap.entries.len() >= 2);
+        assert!(snap.entries.windows(2).all(|w| w[0].seq > w[1].seq));
+    }
+
+    #[test]
+    fn poisoned_mutex_recovers() {
+        let trace = Trace::new();
+        trace.set_options(true, false, 30);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = trace.state.lock().unwrap();
+            panic!("poison trace mutex");
+        }));
+        assert!(trace.state.is_poisoned());
+        trace.set_options(true, false, 30);
+        trace.record(req("generate", "custom", None), outcome(Some("ok".into())));
+        assert_eq!(trace.snapshot().entries.len(), 1);
+        trace.clear();
+        assert!(trace.snapshot().entries.is_empty());
+    }
+}
