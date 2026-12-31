@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../lib/tauri', () => ({
   hasApiKey: vi.fn(async () => false),
@@ -9,9 +9,17 @@ vi.mock('../../lib/tauri', () => ({
   testConnection: vi.fn(async () => true),
 }))
 
-import AiTab from './AiTab'
+import AiTab, { fallbackUsedText } from './AiTab'
 import { CAPABILITIES_KEY, capabilityKey } from '../../lib/modelCapabilities'
-import { defaults } from '../../stores/settings'
+import { defaults, useSettings } from '../../stores/settings'
+
+beforeEach(() => {
+  useSettings.setState({
+    provider: structuredClone(defaults.provider),
+    privacy: structuredClone(defaults.privacy),
+    answer: structuredClone(defaults.answer),
+  })
+})
 
 describe('AiTab key management', () => {
   it('always shows the key state and a delete control', () => {
@@ -57,4 +65,7 @@ describe('AiTab key management', () => {
     expect(html).toContain('비전 검사 실패')
   })
 
+  it('labels fallback without claiming it was the fallback model', () => {
+    expect(fallbackUsedText((_en, ko) => ko)).toBe(' · 대체 사용')
+  })
 })

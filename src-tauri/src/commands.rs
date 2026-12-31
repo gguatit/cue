@@ -29,6 +29,7 @@ pub struct AppState {
     pub overlay_state: Mutex<OverlayDelivery>,
     pub tray_visible: AtomicBool,
     pub cue_air: Mutex<Option<crate::air::AirServer>>,
+    pub air_control: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -58,6 +59,7 @@ impl Default for AppState {
             overlay_state: Mutex::new(OverlayDelivery::default()),
             tray_visible: AtomicBool::new(true),
             cue_air: Mutex::new(None),
+            air_control: Mutex::new(()),
         }
     }
 }
@@ -1651,18 +1653,22 @@ pub fn set_cue_air(
     state: State<'_, AppState>,
     enabled: bool,
 ) -> Result<crate::air::CueAirInfo, String> {
-    let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
+    let _control = state.air_control.lock().map_err(|_| "air".to_string())?;
     if enabled {
+        let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
         if air.is_none() {
             *air = Some(crate::air::AirServer::start()?);
         }
-        Ok(air.as_ref().expect("air server").info())
-    } else {
-        if let Some(mut server) = air.take() {
-            server.stop();
-        }
-        Ok(crate::air::CueAirInfo::default())
+        return Ok(air.as_ref().expect("air server").info());
     }
+    let server = {
+        let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
+        air.take()
+    };
+    if let Some(mut server) = server {
+        server.stop();
+    }
+    Ok(crate::air::CueAirInfo::default())
 }
 
 #[tauri::command]
@@ -1680,12 +1686,17 @@ pub fn cue_air_status(
 pub fn regenerate_cue_air(
     state: State<'_, AppState>,
 ) -> Result<crate::air::CueAirInfo, String> {
-    let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
-    if let Some(mut server) = air.take() {
+    let _control = state.air_control.lock().map_err(|_| "air".to_string())?;
+    let old = {
+        let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
+        air.take()
+    };
+    if let Some(mut server) = old {
         server.stop();
     }
     let server = crate::air::AirServer::start()?;
     let info = server.info();
+    let mut air = state.cue_air.lock().map_err(|_| "air".to_string())?;
     *air = Some(server);
     Ok(info)
 }

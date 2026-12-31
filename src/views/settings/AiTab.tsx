@@ -10,7 +10,7 @@ import {
 } from '../../lib/tauri'
 import { errorMessage, useT } from '../../i18n'
 import { filterChatModels, nextModel, nextVerifyModel } from '../../lib/modelPick'
-import { isLoopbackUrl } from '../../lib/localEndpoint'
+import { fallbackIgnoredByLocalOnly, isLoopbackUrl, needsApiKey } from '../../lib/localEndpoint'
 import { capabilityStale, getCapability, setVisionCapability } from '../../lib/modelCapabilities'
 import {
   PRESETS,
@@ -24,6 +24,10 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { Presence } from '../../components/Presence'
 import { layoutSpring } from '../../lib/motion'
 import { Button, Field, Group, GroupHeader, Input, Select, Toggle } from '../../components/ui'
+
+export function fallbackUsedText(t: (en: string, ko: string) => string): string {
+  return ` · ${t('Fallback used', '대체 사용')}`
+}
 
 function ModelChips({
   models,
@@ -70,6 +74,16 @@ export default function AiTab() {
   const lastRequest = useAnswer((s) => s.lastRequest)
   const [keyInput, setKeyInput] = useState('')
   const [keyState, setKeyState] = useState<'saved' | 'none' | 'unknown'>('none')
+  const [fallbackKeyState, setFallbackKeyState] = useState<'saved' | 'none' | 'unknown'>('unknown')
+  const fallbackPreset = provider.fallbackProfile.preset
+  const fallbackProfileNeedsKey =
+    fallbackPreset !== '' &&
+    needsApiKey(fallbackPreset, provider.fallbackProfile.baseUrl)
+  const fallbackLocalOnlyIgnored = fallbackIgnoredByLocalOnly(
+    privacy.localOnly,
+    fallbackPreset,
+    provider.fallbackProfile.baseUrl,
+  )
   const [status, setStatus] = useState('')
   const capability = getCapability(provider.preset, provider.baseUrl, provider.model)
   const [statusKind, setStatusKind] = useState<'idle' | 'ok' | 'warn' | 'err'>('idle')
@@ -221,6 +235,25 @@ export default function AiTab() {
     // ponytail: load once on mount; later preset/key changes load explicitly
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!fallbackProfileNeedsKey) {
+      setFallbackKeyState('unknown')
+      return
+    }
+    let cancelled = false
+    setFallbackKeyState('unknown')
+    void hasApiKey(fallbackPreset)
+      .then((has) => {
+        if (!cancelled) setFallbackKeyState(has ? 'saved' : 'none')
+      })
+      .catch(() => {
+        if (!cancelled) setFallbackKeyState('unknown')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [fallbackPreset, fallbackProfileNeedsKey, provider.preset, keyState])
 
   useEffect(() => {
     return () => {
@@ -745,16 +778,22 @@ export default function AiTab() {
                 '기본 공급자가 네트워크·서버·시간 초과·프로토콜 오류로 실패하면 이 공급자와 모델로 한 번 다시 시도합니다. 해당 공급자에 저장된 키를 사용하며 루프백 주소는 키가 필요 없습니다.',
               )}
             </p>
-            {privacy.localOnly &&
-              provider.fallbackProfile.preset !== 'custom' &&
-              provider.fallbackProfile.preset !== '' && (
-                <p className="text-xs text-warning">
-                  {t(
-                    'Local-only mode ignores a non-loopback fallback profile.',
-                    '로컬 전용 모드에서는 루프백이 아닌 대체 프로필을 사용하지 않습니다.',
-                  )}
-                </p>
-              )}
+            {fallbackLocalOnlyIgnored && (
+              <p className="text-xs text-warning">
+                {t(
+                  'Local-only mode ignores a non-loopback fallback profile.',
+                  '로컬 전용 모드에서는 루프백이 아닌 대체 프로필을 사용하지 않습니다.',
+                )}
+              </p>
+            )}
+            {!privacy.localOnly && fallbackProfileNeedsKey && fallbackKeyState === 'none' && (
+              <p className="text-xs text-warning">
+                {t(
+                  'No API key is saved for this fallback provider, so the fallback profile will be skipped.',
+                  '이 대체 프로필 공급자에 저장된 API 키가 없어 대체 프로필을 건너뜁니다.',
+                )}
+              </p>
+            )}
           </div>
         </Field>
         <Field label={t('Answer type', '답변 유형')}>
@@ -1000,7 +1039,7 @@ export default function AiTab() {
                   : lastRequest.kind === 'none'
                     ? t('No answer', '답 없음')
                     : t('Failed', '실패')}
-              {lastRequest.fallback && ` · ${t('Fallback used', '대체 모델 사용')}`}
+              {lastRequest.fallback && fallbackUsedText(t)}
             </p>
             {lastRequest.verification && (
               <p>

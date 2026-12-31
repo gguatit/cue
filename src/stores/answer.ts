@@ -62,6 +62,9 @@ export interface AnswerHistoryEntry {
   usage?: TokenUsage
   pinned?: boolean
   timings?: RequestTimings
+  provider?: string
+  model?: string
+  ms?: number
 }
 
 export const HISTORY_KEY = 'cue-history'
@@ -145,7 +148,10 @@ function isHistoryEntry(v: unknown): v is AnswerHistoryEntry {
     (e.verification === undefined || isVerification(e.verification)) &&
     (e.usage === undefined || isUsage(e.usage)) &&
     (e.pinned === undefined || typeof e.pinned === 'boolean') &&
-    (e.timings === undefined || isTimings(e.timings))
+    (e.timings === undefined || isTimings(e.timings)) &&
+    (e.provider === undefined || typeof e.provider === 'string') &&
+    (e.model === undefined || typeof e.model === 'string') &&
+    (e.ms === undefined || typeof e.ms === 'number')
   )
 }
 
@@ -313,6 +319,11 @@ function overlayMeta(): OverlayMeta | undefined {
   return { provider: r.provider, model: r.model, ms: r.ms, usage: r.usage }
 }
 
+function historyMeta(entry: AnswerHistoryEntry): OverlayMeta | undefined {
+  if (!provenanceEnabled() || !entry.provider || !entry.model) return undefined
+  return { provider: entry.provider, model: entry.model, ms: entry.ms, usage: entry.usage }
+}
+
 function showTextOverlay(
   text: string,
   ms: number,
@@ -348,10 +359,11 @@ export const useAnswer = create<AnswerState>()((set, get) => {
     hidden: boolean,
     verification?: Verification,
     highlight?: HighlightBox,
+    metaOverride?: OverlayMeta | null,
   ): Promise<void> => {
     const first = answers[0] ?? ''
     const joined = answers.join(', ')
-    const meta = overlayMeta()
+    const meta = metaOverride === undefined ? overlayMeta() : (metaOverride ?? undefined)
     if (clipboardOnly()) {
       if (hidden || meetingBlocked()) {
         hideForMeeting()
@@ -458,7 +470,12 @@ export const useAnswer = create<AnswerState>()((set, get) => {
     void publishCueAir(text).catch(() => {})
   }
 
-  const displayText = async (text: string, my: number, hidden: boolean): Promise<void> => {
+  const displayText = async (
+    text: string,
+    my: number,
+    hidden: boolean,
+    metaOverride?: OverlayMeta | null,
+  ): Promise<void> => {
     if (clipboardOnly()) {
       if (hidden || meetingBlocked()) {
         hideForMeeting()
@@ -483,7 +500,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
     }
     void publishCueAir(text).catch(() => {})
     const display = useSettings.getState().display
-    const meta = overlayMeta()
+    const meta = metaOverride === undefined ? overlayMeta() : (metaOverride ?? undefined)
     await showTextOverlay(text, display.textMs, display.textPosition, meta)
     if (seq !== my) return
     if (meetingBlocked()) {
@@ -597,10 +614,11 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       const entry = get().history[0]
       if (!entry) return
       const my = ++seq
+      const meta = historyMeta(entry) ?? null
       if (entry.text !== undefined) {
-        await displayText(entry.text, my, hidden)
+        await displayText(entry.text, my, hidden, meta)
       } else {
-        await display(entry.answers, my, hidden, entry.verification)
+        await display(entry.answers, my, hidden, entry.verification, undefined, meta)
       }
     },
     copyLast: async () => {
@@ -723,7 +741,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
           await setTrayIdle().catch(() => {})
           return
         }
-        if (!sample) {
+        if (!sample && !result.fallback) {
           setVisionCapability(requestProvider, provider.baseUrl, requestModel, true)
         }
         if (result.kind === 'text') {
@@ -738,6 +756,9 @@ export const useAnswer = create<AnswerState>()((set, get) => {
                 text,
                 usage,
                 timings: result.timings,
+                provider: requestProvider,
+                model: requestModel,
+                ms: Math.round(performance.now() - started),
               }),
             }))
           }
@@ -761,6 +782,9 @@ export const useAnswer = create<AnswerState>()((set, get) => {
                 verification,
                 usage,
                 timings: result.timings,
+                provider: requestProvider,
+                model: requestModel,
+                ms: Math.round(performance.now() - started),
               }),
             }))
           }

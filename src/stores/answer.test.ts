@@ -1120,7 +1120,7 @@ describe('practical history tools', () => {
     expect(useAnswer.getState().lastRequest?.ms).toBeGreaterThanOrEqual(0)
   })
 
-  it('records request timings, fallback, history timings, and vision capability', async () => {
+  it('records request timings and fallback without marking the primary model as vision-capable', async () => {
     const timings = { captureMs: 12, requestMs: 345, firstTokenMs: 80, totalMs: 360 }
     vi.mocked(captureAndAnswer).mockResolvedValue({
       kind: 'choice',
@@ -1132,9 +1132,27 @@ describe('practical history tools', () => {
     expect(useAnswer.getState().lastRequest).toMatchObject({ fallback: true, timings })
     expect(useAnswer.getState().history[0].timings).toEqual(timings)
     expect(
+      getCapability(defaults.provider.preset, defaults.provider.baseUrl, defaults.provider.model),
+    ).toBeNull()
+  })
+
+  it('marks the primary model as vision-capable only when it answered without fallback', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B'] })
+    await useAnswer.getState().run(false)
+    expect(
       getCapability(defaults.provider.preset, defaults.provider.baseUrl, defaults.provider.model)
         ?.vision,
     ).toBe(true)
+  })
+
+  it('stores provider provenance on history entries', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['B'] })
+    await useAnswer.getState().run(false)
+    expect(useAnswer.getState().history[0]).toMatchObject({
+      provider: defaults.provider.preset,
+      model: defaults.provider.model,
+    })
+    expect(typeof useAnswer.getState().history[0].ms).toBe('number')
   })
 
   it('records timings for a no-answer result', async () => {
@@ -1187,5 +1205,58 @@ describe('practical history tools', () => {
       provider: defaults.provider.preset,
       model: defaults.provider.model,
     })
+  })
+
+  it('uses the history entry provenance when showing the last answer again', async () => {
+    useSettings.setState({
+      display: { ...defaults.display, tray: true, overlay: true, flash: false },
+      experimental: { ...defaults.experimental, enabled: true, provenance: true },
+    })
+    useAnswer.setState({
+      lastRequest: {
+        at: 200,
+        ms: 999,
+        kind: 'choice',
+        provider: 'openai',
+        model: 'other',
+      },
+      history: [
+        {
+          ts: 100,
+          answers: ['B'],
+          provider: 'custom',
+          model: 'history-model',
+          ms: 123,
+          usage: { total: 9 },
+        },
+      ],
+    })
+    await useAnswer.getState().showLast()
+    const call = vi.mocked(showOverlay).mock.calls.at(-1)
+    expect(call?.[7]).toEqual({
+      provider: 'custom',
+      model: 'history-model',
+      ms: 123,
+      usage: { total: 9 },
+    })
+  })
+
+  it('does not attach the current request provenance to an old history entry', async () => {
+    useSettings.setState({
+      display: { ...defaults.display, tray: true, overlay: true, flash: false },
+      experimental: { ...defaults.experimental, enabled: true, provenance: true },
+    })
+    useAnswer.setState({
+      lastRequest: {
+        at: 200,
+        ms: 999,
+        kind: 'choice',
+        provider: 'openai',
+        model: 'other',
+      },
+      history: [{ ts: 100, answers: ['B'] }],
+    })
+    await useAnswer.getState().showLast()
+    expect(showOverlay).toHaveBeenCalledWith('B', 'badge', 8000)
   })
 })

@@ -1,3 +1,15 @@
+export function needsApiKey(preset: string, baseUrl: string): boolean {
+  return preset !== 'custom' || !isLoopbackUrl(baseUrl)
+}
+
+export function fallbackIgnoredByLocalOnly(
+  localOnly: boolean,
+  preset: string,
+  baseUrl: string,
+): boolean {
+  return localOnly && preset !== '' && needsApiKey(preset, baseUrl)
+}
+
 export function isLoopbackUrl(raw: string): boolean {
   try {
     const url = new URL(raw.trim())

@@ -624,6 +624,7 @@ const messages: Record<string, string> = {
   "Fallback model": "Резервная модель",
   "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "Если основной провайдер завершился с ошибкой сети, сервера, тайм-аута или протокола, Cue повторит запрос один раз через этого провайдера и модель. Используется сохранённый ключ этого провайдера; для loopback-эндпоинтов ключ не нужен.",
   "Local-only mode ignores a non-loopback fallback profile.": "В режиме «только локально» резервный профиль не через loopback игнорируется.",
+  "No API key is saved for this fallback provider, so the fallback profile will be skipped.": "Для этого резервного провайдера не сохранён API-ключ, поэтому резервный профиль будет пропущен.",
   "Last answer shortcuts (optional)": "Горячие клавиши последнего ответа (необязательно)",
   "Show last answer": "Показать последний ответ",
   "Copy last answer": "Копировать последний ответ",

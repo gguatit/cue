@@ -624,6 +624,7 @@ const messages: Record<string, string> = {
   "Fallback model": "フォールバックモデル",
   "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "メインプロバイダーがネットワーク・サーバー・タイムアウト・プロトコルエラーで失敗した場合、Cue はこのプロバイダーとモデルでもう一度試します。このプロバイダーに保存されたキーを使用し、ループバックエンドポイントにはキーは不要です。",
   "Local-only mode ignores a non-loopback fallback profile.": "ローカル専用モードでは、ループバック以外のフォールバックプロファイルは使用されません。",
+  "No API key is saved for this fallback provider, so the fallback profile will be skipped.": "このフォールバックプロバイダーに保存された API キーがないため、フォールバックプロファイルはスキップされます。",
   "Last answer shortcuts (optional)": "最後の回答ショートカット（任意）",
   "Show last answer": "最後の回答を表示",
   "Copy last answer": "最後の回答をコピー",

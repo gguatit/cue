@@ -262,7 +262,10 @@ fn serve(
             Ok(None) => continue,
             Err(_) => break,
         };
-        handle(request, &token, &latest);
+        let token = token.clone();
+        let latest = Arc::clone(&latest);
+        // Handle off the accept loop so a slow client cannot block stop().
+        std::thread::spawn(move || handle(request, &token, &latest));
     }
 }
 
@@ -420,5 +423,46 @@ mod tests {
         assert!(ok.contains("{\"answer\":\"B\"}"));
         let denied = get(port, "/api/latest?token=wrong");
         assert!(denied.starts_with("HTTP/1.1 403"));
+    }
+
+    #[test]
+    fn stop_does_not_wait_for_a_stalled_client() {
+        let mut server = AirServer::start().unwrap();
+        let info = server.info();
+        let port = info
+            .url
+            .split(':')
+            .nth(2)
+            .unwrap()
+            .split('/')
+            .next()
+            .unwrap()
+            .parse::<u16>()
+            .unwrap();
+        let token = query_param(&info.url, "token").unwrap();
+        server.publish(&"x".repeat(16 * 1024 * 1024));
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                format!(
+                    "GET /api/latest?token={token} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+        // Let the handler start writing the large response before stopping.
+        std::thread::sleep(Duration::from_millis(100));
+        let close = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            drop(stream);
+        });
+        let started = std::time::Instant::now();
+        server.stop();
+        let elapsed = started.elapsed();
+        close.join().unwrap();
+        assert!(
+            elapsed < Duration::from_millis(800),
+            "stop blocked for {elapsed:?}"
+        );
     }
 }

@@ -5,6 +5,7 @@ import { useSettings } from '../stores/settings'
 import { useT } from '../i18n'
 import { fadeFast } from '../lib/motion'
 import { advanceStream, initialPace, type PaceState } from './streamPacing'
+import { syncOverlaySettings } from './settingsSync'
 
 interface OverlayMeta {
   provider?: string
@@ -122,6 +123,8 @@ export default function OverlayView() {
     paceRef.current = initialPace
     setVisible(0)
   }, [])
+
+  useEffect(() => syncOverlaySettings(window), [])
 
   useEffect(() => {
     const un = listenEvent<Payload>('overlay-show', (event) => {

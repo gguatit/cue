@@ -624,6 +624,7 @@ const messages: Record<string, string> = {
   "Fallback model": "备用模型",
   "If the primary provider fails with a network, server, timeout, or protocol error, Cue retries once with this provider and model. It uses that provider’s saved key; loopback endpoints need none.": "如果主提供商因网络、服务器、超时或协议错误而失败，Cue 会使用此提供商和模型重试一次。它使用该提供商保存的密钥；回环端点不需要密钥。",
   "Local-only mode ignores a non-loopback fallback profile.": "仅本地模式会忽略非回环备用配置。",
+  "No API key is saved for this fallback provider, so the fallback profile will be skipped.": "此备用提供商未保存 API 密钥，因此将跳过备用配置。",
   "Last answer shortcuts (optional)": "最后回答快捷键（可选）",
   "Show last answer": "显示最后回答",
   "Copy last answer": "复制最后回答",

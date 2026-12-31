@@ -115,6 +115,7 @@ fn window_scan_due(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|checked| now.duration_since(checked) >= WINDOW_SCAN_INTERVAL)
 }
 
+#[cfg(test)]
 fn cached_window_scan(
     cache: Option<WindowCache>,
     now: Instant,
