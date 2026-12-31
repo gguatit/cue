@@ -6,12 +6,12 @@ import type {
   MouseTrigger,
   TextPosition,
 } from '../stores/settings'
-import type { DevOverrides, DevPromptOverrides } from './developerSettings'
+import type { DevOverrides, DevPromptOverrides, PreviewRequestArgs } from './developerSettings'
 
 export type OverlayPosition = TextPosition | 'cursor'
 import type { MouseButton } from './shortcutKeys'
 
-export type { DevOverrides, DevPromptOverrides }
+export type { DevOverrides, DevPromptOverrides, PreviewRequestArgs }
 
 export interface PromptDefaults {
   choice: string
@@ -20,6 +20,34 @@ export interface PromptDefaults {
   free: string
   paraphrase: string
   repair: string
+}
+
+export interface PreviewHeader {
+  name: string
+  value: string
+}
+
+export interface RequestPreview {
+  api: string
+  protocol: string
+  candidates: string[]
+  method: string
+  url: string
+  headers: PreviewHeader[]
+  prompt: string
+  body: unknown
+  stream: boolean
+  keyAvailable: boolean
+  notes: string[]
+}
+
+export interface RuntimeDiagnostics {
+  overlayCreated: boolean
+  overlayReady: boolean
+  captureInFlight: boolean
+  preCaptureCached: boolean
+  contentProtection: boolean
+  cueAirEnabled: boolean
 }
 
 export interface DevTraceHeader {
@@ -185,6 +213,10 @@ export const testConnection = (
     protocolOverride,
   })
 export const devPromptDefaults = () => invoke<PromptDefaults>('dev_prompt_defaults')
+export const devPreviewRequest = (input: PreviewRequestArgs) =>
+  invoke<RequestPreview>('dev_preview_request', { input })
+export const runtimeDiagnostics = () =>
+  invoke<RuntimeDiagnostics>('runtime_diagnostics')
 export const devTraceSetOptions = (
   enabled: boolean,
   includeScreenshots: boolean,

@@ -1616,6 +1616,16 @@ pub fn dev_prompt_defaults() -> crate::ai::PromptDefaults {
 }
 
 #[tauri::command]
+pub fn dev_preview_request(
+    state: tauri::State<'_, AppState>,
+    input: crate::ai::PreviewRequestArgs,
+) -> Result<crate::ai::RequestPreview, String> {
+    let _ = state.inner();
+    let stored = crate::secrets::get_key(&input.preset)?;
+    crate::ai::build_preview(&input, stored.as_deref())
+}
+
+#[tauri::command]
 pub fn dev_trace_set_options(
     state: tauri::State<'_, AppState>,
     enabled: bool,
@@ -1933,6 +1943,53 @@ pub fn runtime_status(state: State<'_, AppState>) -> RuntimeStatus {
         mouse_hook,
         tray_visible: state.tray_visible.load(Ordering::Relaxed),
     }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeDiagnostics {
+    pub overlay_created: bool,
+    pub overlay_ready: bool,
+    pub capture_in_flight: bool,
+    pub pre_capture_cached: bool,
+    pub content_protection: bool,
+    pub cue_air_enabled: bool,
+}
+
+fn runtime_diagnostics_value(overlay_created: bool, state: &AppState) -> RuntimeDiagnostics {
+    let overlay_ready = state
+        .overlay_state
+        .lock()
+        .map(|delivery| delivery.ready)
+        .unwrap_or_else(|poisoned| poisoned.into_inner().ready);
+    let pre_capture_cached = state
+        .pre_capture
+        .lock()
+        .map(|slot| slot.is_some())
+        .unwrap_or_else(|poisoned| poisoned.into_inner().is_some());
+    let cue_air_enabled = state
+        .cue_air
+        .lock()
+        .map(|air| air.is_some())
+        .unwrap_or_else(|poisoned| poisoned.into_inner().is_some());
+    RuntimeDiagnostics {
+        overlay_created,
+        overlay_ready,
+        capture_in_flight: state.capture_in_flight.load(Ordering::SeqCst),
+        pre_capture_cached,
+        content_protection: state.content_protection.load(Ordering::SeqCst),
+        cue_air_enabled,
+    }
+}
+
+#[tauri::command]
+pub fn runtime_diagnostics(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<RuntimeDiagnostics, String> {
+    use tauri::Manager;
+    let overlay_created = app.get_webview_window("overlay").is_some();
+    Ok(runtime_diagnostics_value(overlay_created, state.inner()))
 }
 
 #[tauri::command]
@@ -3102,5 +3159,72 @@ mod tests {
         assert_eq!(snap.entries[0].kind, "generate");
         assert_eq!(snap.entries[0].model, "verifier-model");
         assert_eq!(snap.entries[0].status, Some(200));
+    }
+
+    #[test]
+    fn runtime_diagnostics_serializes_camel_case_booleans() {
+        let diagnostics = RuntimeDiagnostics {
+            overlay_created: true,
+            overlay_ready: false,
+            capture_in_flight: true,
+            pre_capture_cached: false,
+            content_protection: true,
+            cue_air_enabled: false,
+        };
+        let value = serde_json::to_value(&diagnostics).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "overlayCreated": true,
+                "overlayReady": false,
+                "captureInFlight": true,
+                "preCaptureCached": false,
+                "contentProtection": true,
+                "cueAirEnabled": false
+            })
+        );
+    }
+
+    #[test]
+    fn runtime_diagnostics_reads_current_state() {
+        let state = AppState::default();
+        let defaults = runtime_diagnostics_value(false, &state);
+        assert!(!defaults.overlay_created);
+        assert!(!defaults.overlay_ready);
+        assert!(!defaults.capture_in_flight);
+        assert!(!defaults.pre_capture_cached);
+        assert!(defaults.content_protection);
+        assert!(!defaults.cue_air_enabled);
+
+        state.overlay_state.lock().unwrap().ready = true;
+        state.capture_in_flight.store(true, Ordering::SeqCst);
+        state.content_protection.store(false, Ordering::SeqCst);
+        *state.pre_capture.lock().unwrap() = Some(RawCapture {
+            data: Vec::new(),
+            w: 1,
+            h: 1,
+            cursor: (0, 0),
+            monitor: crate::capture::MonitorRect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+            view: crate::capture::MonitorRect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+            cropped: false,
+            at: Instant::now(),
+        });
+        let diagnostics = runtime_diagnostics_value(true, &state);
+        assert!(diagnostics.overlay_created);
+        assert!(diagnostics.overlay_ready);
+        assert!(diagnostics.capture_in_flight);
+        assert!(diagnostics.pre_capture_cached);
+        assert!(!diagnostics.content_protection);
+        assert!(!diagnostics.cue_air_enabled);
     }
 }

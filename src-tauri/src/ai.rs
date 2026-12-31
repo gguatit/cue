@@ -32,6 +32,49 @@ pub struct DevOverrides {
     pub prompt_overrides: Option<PromptOverrides>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PreviewRequestArgs {
+    pub preset: String,
+    pub base_url: String,
+    pub model: String,
+    pub extra_json: String,
+    pub answer_type: String,
+    pub mode: String,
+    pub stream: bool,
+    pub paraphrase: bool,
+    pub highlight: bool,
+    pub language: String,
+    pub level: String,
+    pub free_instruction: String,
+    pub protocol_override: Option<String>,
+    pub prompt_overrides: Option<PromptOverrides>,
+    pub local_only: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestPreview {
+    pub api: String,
+    pub protocol: String,
+    pub candidates: Vec<String>,
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<PreviewHeader>,
+    pub prompt: String,
+    pub body: Value,
+    pub stream: bool,
+    pub key_available: bool,
+    pub notes: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PromptDefaults {
@@ -1232,6 +1275,177 @@ pub fn build_stream_body(
         Api::Google => {}
     }
     Ok(body)
+}
+
+const PREVIEW_CURSOR: (i32, i32) = (0, 0);
+const PREVIEW_SIZE: (u32, u32) = (1920, 1080);
+const PREVIEW_IMAGE: &str = "<image omitted>";
+const REDACTED: &str = "<redacted>";
+
+fn is_sensitive_query_key(key: &str) -> bool {
+    matches!(
+        key.to_ascii_lowercase().as_str(),
+        "key"
+            | "api_key"
+            | "apikey"
+            | "token"
+            | "access_token"
+            | "auth"
+            | "password"
+            | "secret"
+            | "sig"
+            | "signature"
+    )
+}
+
+fn mask_sensitive_query(url: &str) -> String {
+    let Some((base, rest)) = url.split_once('?') else {
+        return url.to_string();
+    };
+    let (query, fragment) = match rest.split_once('#') {
+        Some((query, fragment)) => (query, Some(fragment)),
+        None => (rest, None),
+    };
+    let masked = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some((key, _)) if is_sensitive_query_key(key) => format!("{key}={REDACTED}"),
+            _ => pair.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    match fragment {
+        Some(fragment) => format!("{base}?{masked}#{fragment}"),
+        None => format!("{base}?{masked}"),
+    }
+}
+
+fn is_sensitive_header(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "authorization" | "x-api-key" | "x-goog-api-key" | "x-opencode-session"
+    )
+}
+
+pub fn build_preview(
+    input: &PreviewRequestArgs,
+    key: Option<&str>,
+) -> Result<RequestPreview, String> {
+    if !matches!(input.mode.as_str(), "free" | "exam")
+        || !matches!(input.answer_type.as_str(), "choice" | "text")
+    {
+        return Err("config".into());
+    }
+    validate_local_only(input.local_only, &input.preset, &input.base_url)?;
+    validate_base_url(&input.preset, &input.base_url)?;
+    let requested = Api::parse_override(input.protocol_override.as_deref().unwrap_or("auto"))?;
+    let resolved = resolve_protocol(&input.preset, requested)?;
+    let primary = api_for(&input.preset, &input.model);
+    let candidates = protocol_candidates(&input.preset, primary, resolved)?;
+    let api = *candidates.first().ok_or("config")?;
+    let protocol = resolved.map(Api::as_str).unwrap_or("auto").to_string();
+
+    let prompt_overrides = input
+        .prompt_overrides
+        .as_ref()
+        .map(PromptOverrides::sanitize)
+        .transpose()?
+        .flatten();
+    let prompts = prompt_overrides.as_ref();
+    let (cx, cy) = PREVIEW_CURSOR;
+    let (w, h) = PREVIEW_SIZE;
+    let prompt = if input.mode == "free" {
+        build_free_prompt_overrides(
+            cx,
+            cy,
+            w,
+            h,
+            &input.free_instruction,
+            &input.language,
+            &input.level,
+            prompts,
+        )
+    } else if input.answer_type == "text" {
+        build_text_prompt_overrides(cx, cy, w, h, &input.language, &input.level, prompts)
+    } else if input.highlight {
+        build_prompt_with_box_overrides(cx, cy, w, h, prompts)
+    } else {
+        build_prompt_overrides(cx, cy, w, h, prompts)
+    };
+
+    let stream = input.stream && !input.paraphrase;
+    let body = if stream {
+        build_stream_body(
+            api,
+            &input.preset,
+            &input.model,
+            &prompt,
+            PREVIEW_IMAGE,
+            &input.extra_json,
+        )?
+    } else {
+        build_body(
+            api,
+            &input.model,
+            &prompt,
+            PREVIEW_IMAGE,
+            &input.extra_json,
+        )?
+    };
+    let raw_url = if stream {
+        endpoint_for_stream(&input.preset, &input.base_url, &input.model, api)
+    } else {
+        endpoint_for(&input.preset, &input.base_url, &input.model, api)
+    };
+    let url = mask_sensitive_query(&raw_url);
+
+    let header_key = key
+        .filter(|value| !value.is_empty())
+        .unwrap_or("preview-placeholder-key");
+    let headers = request_headers(&input.preset, api, header_key, Some(&input.model))
+        .into_iter()
+        .map(|(name, value)| PreviewHeader {
+            name: name.to_string(),
+            value: if is_sensitive_header(name) {
+                REDACTED.to_string()
+            } else {
+                value
+            },
+        })
+        .collect();
+
+    let key_available = key.is_some() || key_may_be_empty(&input.preset, &input.base_url);
+    let mut notes = vec![
+        "Sample cursor/size used".to_string(),
+        "Image omitted".to_string(),
+    ];
+    if input.paraphrase {
+        notes.push("Paraphrase adds an extra request".to_string());
+    }
+    if key.is_none() {
+        if key_may_be_empty(&input.preset, &input.base_url) {
+            notes.push("No API key needed for loopback endpoint".to_string());
+        } else {
+            notes.push("No API key stored; request will fail".to_string());
+        }
+    }
+
+    Ok(RequestPreview {
+        api: api.as_str().to_string(),
+        protocol,
+        candidates: candidates
+            .into_iter()
+            .map(|api| api.as_str().to_string())
+            .collect(),
+        method: "POST".to_string(),
+        url,
+        headers,
+        prompt,
+        body,
+        stream,
+        key_available,
+        notes,
+    })
 }
 
 pub fn paraphrase_body(api: Api, model: &str, text: &str, extra: &str) -> Result<Value, String> {
@@ -4951,5 +5165,604 @@ data: [DONE]\n\n";
             .request_body
             .as_deref()
             .is_some_and(|b| b.contains("Reply with the single word red.")));
+    }
+
+    fn preview_args(preset: &str, base_url: &str, model: &str) -> PreviewRequestArgs {
+        PreviewRequestArgs {
+            preset: preset.into(),
+            base_url: base_url.into(),
+            model: model.into(),
+            extra_json: String::new(),
+            answer_type: "choice".into(),
+            mode: "exam".into(),
+            stream: false,
+            paraphrase: false,
+            highlight: false,
+            language: "ko".into(),
+            level: "normal".into(),
+            free_instruction: String::new(),
+            protocol_override: None,
+            prompt_overrides: None,
+            local_only: false,
+        }
+    }
+
+    fn preview_header<'a>(headers: &'a [PreviewHeader], name: &str) -> Option<&'a str> {
+        headers
+            .iter()
+            .find(|header| header.name == name)
+            .map(|header| header.value.as_str())
+    }
+
+    #[test]
+    fn preview_choice_bodies_headers_and_urls_for_every_api() {
+        let sentinel = "sk-SENTINEL-KEY-123456789";
+        for api in [Api::Chat, Api::Responses, Api::Anthropic, Api::Google] {
+            let mut args = preview_args("custom", "https://proxy.example/v1", "test-model");
+            args.protocol_override = Some(api.as_str().into());
+            let preview = build_preview(&args, Some(sentinel)).unwrap();
+            assert_eq!(preview.api, api.as_str());
+            assert_eq!(preview.protocol, api.as_str());
+            assert_eq!(preview.candidates, vec![api.as_str().to_string()]);
+            assert_eq!(preview.method, "POST");
+            assert_eq!(
+                preview.url,
+                endpoint_for("custom", "https://proxy.example/v1", "test-model", api)
+            );
+            let prompt = build_prompt_overrides(0, 0, 1920, 1080, None);
+            assert_eq!(preview.prompt, prompt);
+            assert_eq!(
+                preview.body,
+                build_body(api, "test-model", &prompt, "<image omitted>", "").unwrap()
+            );
+            assert!(!preview.stream);
+            assert!(preview.key_available);
+            assert_eq!(
+                preview_header(&preview.headers, "content-type"),
+                Some("application/json")
+            );
+            match api {
+                Api::Chat | Api::Responses => {
+                    assert_eq!(
+                        preview_header(&preview.headers, "authorization"),
+                        Some("<redacted>")
+                    );
+                    assert_eq!(
+                        preview
+                            .headers
+                            .iter()
+                            .filter(|header| header.name == "authorization")
+                            .count(),
+                        1
+                    );
+                }
+                Api::Anthropic => {
+                    assert_eq!(
+                        preview_header(&preview.headers, "x-api-key"),
+                        Some("<redacted>")
+                    );
+                    assert_eq!(
+                        preview_header(&preview.headers, "anthropic-version"),
+                        Some("2023-06-01")
+                    );
+                }
+                Api::Google => {
+                    assert_eq!(
+                        preview_header(&preview.headers, "x-goog-api-key"),
+                        Some("<redacted>")
+                    );
+                }
+            }
+            assert!(preview
+                .notes
+                .contains(&"Sample cursor/size used".to_string()));
+            let notes = preview.notes.join("\n").to_lowercase();
+            assert!(notes.contains("image") && notes.contains("omitted"), "{notes}");
+            let serialized = serde_json::to_string(&preview).unwrap();
+            assert!(!serialized.contains(sentinel));
+        }
+    }
+
+    #[test]
+    fn preview_stream_bodies_and_endpoints_for_every_api() {
+        for api in [Api::Chat, Api::Responses, Api::Anthropic, Api::Google] {
+            let mut args = preview_args(
+                "custom",
+                "https://proxy.example/v1?api-version=2024&key=SECRET_QUERY",
+                "org/model",
+            );
+            args.protocol_override = Some(api.as_str().into());
+            args.answer_type = "text".into();
+            args.stream = true;
+            let preview = build_preview(&args, None).unwrap();
+            assert!(preview.stream);
+            assert_eq!(
+                preview.url,
+                endpoint_for_stream(
+                    "custom",
+                    "https://proxy.example/v1?api-version=2024&key=SECRET_QUERY",
+                    "org/model",
+                    api
+                )
+                .replace("SECRET_QUERY", "<redacted>")
+            );
+            let prompt = build_text_prompt_overrides(0, 0, 1920, 1080, "ko", "normal", None);
+            assert_eq!(preview.prompt, prompt);
+            assert_eq!(
+                preview.body,
+                build_stream_body(
+                    api,
+                    "custom",
+                    "org/model",
+                    &prompt,
+                    "<image omitted>",
+                    ""
+                )
+                .unwrap()
+            );
+            assert!(preview.url.contains("api-version=2024"));
+            assert!(preview.url.contains("key=<redacted>"));
+            assert!(!preview.url.contains("SECRET_QUERY"));
+            if api == Api::Google {
+                assert!(preview.url.contains("alt=sse"));
+                assert!(preview.url.contains("org%2Fmodel:streamGenerateContent"));
+            } else {
+                assert_eq!(preview.body["stream"], json!(true));
+            }
+        }
+
+        let mut openai = preview_args("openai", "https://api.openai.com/v1", "gpt-4o-mini");
+        openai.answer_type = "text".into();
+        openai.stream = true;
+        let preview = build_preview(&openai, None).unwrap();
+        assert_eq!(preview.api, "chat");
+        assert_eq!(preview.protocol, "auto");
+        assert_eq!(preview.candidates, vec!["chat".to_string()]);
+        assert_eq!(preview.body["stream"], json!(true));
+        assert_eq!(
+            preview.body["stream_options"],
+            json!({ "include_usage": true })
+        );
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+        assert!(!preview.key_available);
+    }
+
+    #[test]
+    fn preview_modes_precedence_and_prompt_overrides() {
+        let mut args = preview_args("custom", "https://proxy.example/v1", "m");
+        args.highlight = true;
+        let preview = build_preview(&args, None).unwrap();
+        assert_eq!(
+            preview.prompt,
+            build_prompt_with_box_overrides(0, 0, 1920, 1080, None)
+        );
+
+        args.highlight = false;
+        args.answer_type = "text".into();
+        args.language = "en".into();
+        args.level = "concise".into();
+        let preview = build_preview(&args, None).unwrap();
+        assert_eq!(
+            preview.prompt,
+            build_text_prompt_overrides(0, 0, 1920, 1080, "en", "concise", None)
+        );
+
+        args.mode = "free".into();
+        args.free_instruction = "Summarize this".into();
+        let preview = build_preview(&args, None).unwrap();
+        assert_eq!(
+            preview.prompt,
+            build_free_prompt_overrides(
+                0,
+                0,
+                1920,
+                1080,
+                "Summarize this",
+                "en",
+                "concise",
+                None
+            )
+        );
+        assert!(preview.prompt.contains("Summarize this"));
+
+        let mut text = preview_args("custom", "https://proxy.example/v1", "m");
+        text.answer_type = "text".into();
+        text.highlight = true;
+        assert_eq!(
+            build_preview(&text, None).unwrap().prompt,
+            build_text_prompt_overrides(0, 0, 1920, 1080, "ko", "normal", None)
+        );
+
+        let overrides = PromptOverrides {
+            choice: Some("  Custom {cx},{cy} {w}x{h}  ".into()),
+            choice_highlight: Some("Highlight {cx} {cy} {w} {h}".into()),
+            text: Some("Custom text".into()),
+            free: Some("Custom free".into()),
+            extra_instruction: Some("Be brief".into()),
+            ..Default::default()
+        };
+        let clean = overrides.sanitize().unwrap();
+        let mut overridden = preview_args("custom", "https://proxy.example/v1", "m");
+        overridden.prompt_overrides = Some(overrides);
+        let preview = build_preview(&overridden, None).unwrap();
+        assert_eq!(
+            preview.prompt,
+            build_prompt_overrides(0, 0, 1920, 1080, clean.as_ref())
+        );
+        assert!(preview.prompt.contains("Be brief"));
+        overridden.highlight = true;
+        assert_eq!(
+            build_preview(&overridden, None).unwrap().prompt,
+            build_prompt_with_box_overrides(0, 0, 1920, 1080, clean.as_ref())
+        );
+        overridden.highlight = false;
+        overridden.answer_type = "text".into();
+        assert_eq!(
+            build_preview(&overridden, None).unwrap().prompt,
+            build_text_prompt_overrides(0, 0, 1920, 1080, "ko", "normal", clean.as_ref())
+        );
+        overridden.mode = "free".into();
+        assert_eq!(
+            build_preview(&overridden, None).unwrap().prompt,
+            build_free_prompt_overrides(
+                0,
+                0,
+                1920,
+                1080,
+                "",
+                "ko",
+                "normal",
+                clean.as_ref()
+            )
+        );
+    }
+
+    #[test]
+    fn preview_paraphrase_disables_stream_and_adds_note() {
+        let mut args = preview_args(
+            "custom",
+            "https://proxy.example/v1?api-version=1",
+            "m",
+        );
+        args.protocol_override = Some("google".into());
+        args.mode = "free".into();
+        args.answer_type = "text".into();
+        args.stream = true;
+        args.paraphrase = true;
+        args.free_instruction = "Explain".into();
+        let preview = build_preview(&args, Some("k")).unwrap();
+        assert!(!preview.stream);
+        let prompt = build_free_prompt_overrides(0, 0, 1920, 1080, "Explain", "ko", "normal", None);
+        assert_eq!(preview.prompt, prompt);
+        assert_eq!(
+            preview.body,
+            build_body(Api::Google, "m", &prompt, "<image omitted>", "").unwrap()
+        );
+        assert_eq!(
+            preview.url,
+            endpoint_for(
+                "custom",
+                "https://proxy.example/v1?api-version=1",
+                "m",
+                Api::Google
+            )
+        );
+        assert!(preview.body.get("stream").is_none());
+        assert!(preview.notes.join(" ").to_lowercase().contains("paraphrase"));
+    }
+
+    #[test]
+    fn preview_key_availability_and_notes() {
+        let remote = preview_args("openai", "https://api.openai.com/v1", "gpt-4o-mini");
+        let preview = build_preview(&remote, None).unwrap();
+        assert!(!preview.key_available);
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+        assert!(preview.notes.join(" ").to_lowercase().contains("key"));
+
+        let custom_remote = preview_args("custom", "https://proxy.example/v1", "m");
+        assert!(!build_preview(&custom_remote, None).unwrap().key_available);
+
+        let loopback = preview_args("custom", "http://127.0.0.1:11434/v1", "m");
+        let preview = build_preview(&loopback, None).unwrap();
+        assert!(preview.key_available);
+        assert!(preview.notes.join(" ").to_lowercase().contains("loopback"));
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+
+        let mut loopback_anthropic = loopback.clone();
+        loopback_anthropic.protocol_override = Some("anthropic".into());
+        let preview = build_preview(&loopback_anthropic, None).unwrap();
+        assert!(preview.key_available);
+        assert_eq!(
+            preview_header(&preview.headers, "x-api-key"),
+            Some("<redacted>")
+        );
+        assert_eq!(
+            preview_header(&preview.headers, "anthropic-version"),
+            Some("2023-06-01")
+        );
+
+        let stored = build_preview(&remote, Some("sk-stored")).unwrap();
+        assert!(stored.key_available);
+        assert!(!stored
+            .notes
+            .join(" ")
+            .to_lowercase()
+            .contains("no api key"));
+    }
+
+    #[test]
+    fn preview_never_serializes_the_stored_key() {
+        let sentinel = "sk-PREVIEW-SENTINEL-abcdef123456";
+        let mut args = preview_args(
+            "custom",
+            "https://proxy.example/v1?key=sk-PREVIEW-SENTINEL-abcdef123456&api-version=1",
+            "m",
+        );
+        args.protocol_override = Some("anthropic".into());
+        let preview = build_preview(&args, Some(sentinel)).unwrap();
+        let json = serde_json::to_string(&preview).unwrap();
+        assert!(!json.contains(sentinel), "{json}");
+        for header in &preview.headers {
+            assert!(!header.name.contains(sentinel));
+            assert!(!header.value.contains(sentinel));
+        }
+        assert!(!preview.prompt.contains(sentinel));
+        assert!(!preview.notes.join(" ").contains(sentinel));
+        assert!(!preview.url.contains(sentinel));
+        assert!(preview.url.contains("key=<redacted>"));
+        assert!(preview.url.contains("api-version=1"));
+        assert_eq!(
+            preview_header(&preview.headers, "x-api-key"),
+            Some("<redacted>")
+        );
+    }
+
+    #[test]
+    fn preview_masks_sensitive_query_values_and_preserves_others() {
+        let pairs = [
+            ("key", "v1"),
+            ("api_key", "v2"),
+            ("apikey", "v3"),
+            ("token", "v4"),
+            ("access_token", "v5"),
+            ("auth", "v6"),
+            ("password", "v7"),
+            ("secret", "v8"),
+            ("sig", "v9"),
+            ("signature", "v10"),
+            ("API_KEY", "v11"),
+        ];
+        let query = format!(
+            "api-version=2024&alt=sse&{}",
+            pairs
+                .iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect::<Vec<_>>()
+                .join("&")
+        );
+        let base = format!("https://proxy.example/v1?{query}");
+        let args = preview_args("custom", &base, "m");
+        let preview = build_preview(&args, Some("k")).unwrap();
+        for (key, value) in pairs {
+            assert!(
+                !preview.url.contains(&format!("{key}={value}")),
+                "{}",
+                preview.url
+            );
+            assert!(
+                preview.url.contains(&format!("{key}=<redacted>")),
+                "{}",
+                preview.url
+            );
+        }
+        assert!(preview.url.contains("api-version=2024"));
+        assert!(preview.url.contains("alt=sse"));
+    }
+
+    #[test]
+    fn preview_validates_inputs_and_protocols() {
+        let mut args = preview_args("custom", "https://proxy.example/v1", "m");
+        args.mode = "bogus".into();
+        assert_eq!(build_preview(&args, None).unwrap_err(), "config");
+
+        let mut args = preview_args("custom", "https://proxy.example/v1", "m");
+        args.answer_type = "essay".into();
+        assert_eq!(build_preview(&args, None).unwrap_err(), "config");
+        args.mode = "free".into();
+        assert_eq!(build_preview(&args, None).unwrap_err(), "config");
+
+        let mut local = preview_args("custom", "https://proxy.example/v1", "m");
+        local.local_only = true;
+        assert_eq!(build_preview(&local, None).unwrap_err(), "local_only");
+
+        let bad_url = preview_args("custom", "http://proxy.example/v1", "m");
+        assert_eq!(build_preview(&bad_url, None).unwrap_err(), "config");
+
+        let builtin_bad = preview_args("openai", "https://evil.example/v1", "m");
+        assert_eq!(build_preview(&builtin_bad, None).unwrap_err(), "config");
+
+        let mut builtin_override =
+            preview_args("openai", "https://api.openai.com/v1", "gpt-4o-mini");
+        builtin_override.protocol_override = Some("chat".into());
+        assert_eq!(build_preview(&builtin_override, None).unwrap_err(), "config");
+
+        let mut bad_override = preview_args("custom", "https://proxy.example/v1", "m");
+        bad_override.protocol_override = Some("bogus".into());
+        assert_eq!(build_preview(&bad_override, None).unwrap_err(), "config");
+
+        let mut reserved = preview_args("custom", "https://proxy.example/v1", "m");
+        reserved.extra_json = r#"{"model":"other"}"#.into();
+        assert_eq!(build_preview(&reserved, None).unwrap_err(), "extra");
+
+        let mut invalid_extra = preview_args("custom", "https://proxy.example/v1", "m");
+        invalid_extra.extra_json = "{not json".into();
+        assert_eq!(build_preview(&invalid_extra, None).unwrap_err(), "config");
+
+        let mut non_object = preview_args("custom", "https://proxy.example/v1", "m");
+        non_object.extra_json = "[1,2]".into();
+        assert_eq!(build_preview(&non_object, None).unwrap_err(), "config");
+
+        let mut valid_extra = preview_args("custom", "https://proxy.example/v1", "m");
+        valid_extra.extra_json = r#"{"max_tokens":123}"#.into();
+        let preview = build_preview(&valid_extra, None).unwrap();
+        assert_eq!(preview.body["max_tokens"], json!(123));
+
+        let mut huge_prompt = preview_args("custom", "https://proxy.example/v1", "m");
+        huge_prompt.answer_type = "text".into();
+        huge_prompt.prompt_overrides = Some(PromptOverrides {
+            text: Some("x".repeat(MAX_PROMPT_TEMPLATE_CHARS + 1)),
+            ..Default::default()
+        });
+        assert_eq!(build_preview(&huge_prompt, None).unwrap_err(), "config");
+    }
+
+    #[test]
+    fn preview_protocol_candidates_follow_preset_and_override() {
+        let opencode = preview_args(
+            "opencode",
+            "https://opencode.ai/inference/openai/v1",
+            "claude-sonnet-4-5",
+        );
+        let preview = build_preview(&opencode, Some("k")).unwrap();
+        assert_eq!(preview.api, "anthropic");
+        assert_eq!(preview.protocol, "auto");
+        assert_eq!(
+            preview.candidates,
+            vec!["anthropic", "chat", "google", "responses"]
+        );
+        assert_eq!(
+            preview.url,
+            "https://opencode.ai/inference/anthropic/v1/messages"
+        );
+        assert_eq!(
+            preview_header(&preview.headers, "authorization"),
+            Some("<redacted>")
+        );
+        assert_eq!(
+            preview_header(&preview.headers, "anthropic-version"),
+            Some("2023-06-01")
+        );
+
+        let go = preview_args(
+            "opencode-go",
+            "https://opencode.ai/inference/go/openai/v1",
+            "gpt-5",
+        );
+        let preview = build_preview(&go, Some("k")).unwrap();
+        assert_eq!(preview.api, "responses");
+        assert_eq!(
+            preview.candidates,
+            vec!["responses", "chat", "anthropic", "google"]
+        );
+        assert_eq!(
+            preview_header(&preview.headers, "x-opencode-session"),
+            Some("<redacted>")
+        );
+        assert!(preview_header(&preview.headers, "user-agent")
+            .unwrap()
+            .starts_with("cue/"));
+
+        let custom = preview_args("custom", "https://proxy.example/v1", "claude-x");
+        let preview = build_preview(&custom, None).unwrap();
+        assert_eq!(preview.api, "chat");
+        assert_eq!(preview.protocol, "auto");
+        assert_eq!(preview.candidates, vec!["chat"]);
+
+        let mut override_args = custom;
+        override_args.protocol_override = Some("  google  ".into());
+        let preview = build_preview(&override_args, None).unwrap();
+        assert_eq!(preview.api, "google");
+        assert_eq!(preview.protocol, "google");
+        assert_eq!(preview.candidates, vec!["google"]);
+    }
+
+    #[test]
+    fn preview_args_and_result_use_camel_case_with_defaults() {
+        let args: PreviewRequestArgs = serde_json::from_value(json!({
+            "preset": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini"
+        }))
+        .unwrap();
+        assert_eq!(args.preset, "openai");
+        assert_eq!(args.base_url, "https://api.openai.com/v1");
+        assert_eq!(args.extra_json, "");
+        assert_eq!(args.answer_type, "");
+        assert_eq!(args.mode, "");
+        assert!(!args.stream);
+        assert!(!args.paraphrase);
+        assert!(!args.highlight);
+        assert!(args.protocol_override.is_none());
+        assert!(args.prompt_overrides.is_none());
+        assert!(!args.local_only);
+
+        let args: PreviewRequestArgs = serde_json::from_value(json!({
+            "preset": "custom",
+            "baseUrl": "https://proxy.example/v1",
+            "model": "m",
+            "extraJson": "{}",
+            "answerType": "text",
+            "mode": "exam",
+            "stream": true,
+            "paraphrase": false,
+            "highlight": false,
+            "language": "ko",
+            "level": "normal",
+            "freeInstruction": "x",
+            "protocolOverride": "google",
+            "promptOverrides": { "choice": "c", "extraInstruction": "e" },
+            "localOnly": false
+        }))
+        .unwrap();
+        assert_eq!(args.answer_type, "text");
+        assert_eq!(args.free_instruction, "x");
+        assert_eq!(args.protocol_override.as_deref(), Some("google"));
+        assert_eq!(
+            args.prompt_overrides.unwrap().extra_instruction.as_deref(),
+            Some("e")
+        );
+
+        let preview =
+            build_preview(&preview_args("custom", "https://proxy.example/v1", "m"), None).unwrap();
+        let value = serde_json::to_value(&preview).unwrap();
+        for key in [
+            "api",
+            "protocol",
+            "candidates",
+            "method",
+            "url",
+            "headers",
+            "prompt",
+            "body",
+            "stream",
+            "keyAvailable",
+            "notes",
+        ] {
+            assert!(value.get(key).is_some(), "{key}");
+        }
+        assert!(value.get("key_available").is_none());
+        assert!(value["headers"][0].get("name").is_some());
+        assert!(value["headers"][0].get("value").is_some());
+    }
+
+    #[test]
+    fn preview_does_not_make_network_requests() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let base = format!("http://{addr}/v1");
+        let args = preview_args("custom", &base, "m");
+        let preview = build_preview(&args, None).unwrap();
+        assert!(preview.key_available);
+        assert_eq!(preview.url, format!("{base}/chat/completions"));
     }
 }
