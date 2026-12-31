@@ -49,7 +49,7 @@ describe('overlay settings sync', () => {
       'cue-settings',
       JSON.stringify({
         state: { ...state, language: 'en', display: { ...state.display, textMs: 5000 } },
-        version: 32,
+        version: 33,
       }),
     )
     fake.fire('other-key')

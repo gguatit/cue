@@ -500,6 +500,216 @@ describe('consensus and free mode settings', () => {
   })
 })
 
+describe('developer settings', () => {
+  const defaultDeveloper = {
+    enabled: false,
+    showWarnings: true,
+    protocolOverride: 'auto',
+    fallbackProtocolOverride: 'auto',
+    rawLog: { enabled: false, includeScreenshots: false, maxEntries: 30 },
+    promptOverrides: {
+      choice: '',
+      choiceHighlight: '',
+      text: '',
+      free: '',
+      paraphrase: '',
+      repair: '',
+    },
+    extraInstruction: '',
+  }
+
+  it('defaults the developer settings to safe values', () => {
+    expect(defaults.developer).toEqual(defaultDeveloper)
+    expect(mergeSettings({}).developer).toEqual(defaultDeveloper)
+  })
+
+  it('keeps valid developer settings and drops unknown keys', () => {
+    const merged = mergeSettings({
+      developer: {
+        enabled: true,
+        showWarnings: false,
+        protocolOverride: 'responses',
+        fallbackProtocolOverride: 'anthropic',
+        rawLog: { enabled: true, includeScreenshots: true, maxEntries: 42, extra: 1 },
+        promptOverrides: {
+          choice: 'c',
+          choiceHighlight: 'ch',
+          text: 't',
+          free: 'f',
+          paraphrase: 'p',
+          repair: 'r',
+          unknown: 'x',
+        },
+        extraInstruction: 'extra',
+        unknown: 'x',
+      },
+    })
+    expect(merged.developer).toEqual({
+      enabled: true,
+      showWarnings: false,
+      protocolOverride: 'responses',
+      fallbackProtocolOverride: 'anthropic',
+      rawLog: { enabled: true, includeScreenshots: true, maxEntries: 42 },
+      promptOverrides: {
+        choice: 'c',
+        choiceHighlight: 'ch',
+        text: 't',
+        free: 'f',
+        paraphrase: 'p',
+        repair: 'r',
+      },
+      extraInstruction: 'extra',
+    })
+    expect('unknown' in merged.developer).toBe(false)
+    expect('unknown' in merged.developer.rawLog).toBe(false)
+    expect('unknown' in merged.developer.promptOverrides).toBe(false)
+  })
+
+  it('sanitizes malformed developer values without throwing', () => {
+    for (const bad of [null, 'string', [], 5, true, undefined]) {
+      expect(mergeSettings({ developer: bad }).developer).toEqual(defaultDeveloper)
+    }
+    const wrong = mergeSettings({
+      developer: {
+        enabled: 'yes',
+        showWarnings: 0,
+        protocolOverride: 'bogus',
+        fallbackProtocolOverride: ['chat'],
+        rawLog: 'nope',
+        promptOverrides: [],
+        extraInstruction: 123,
+      },
+    })
+    expect(wrong.developer).toEqual(defaultDeveloper)
+    const wrongNested = mergeSettings({
+      developer: {
+        rawLog: { enabled: 'yes', includeScreenshots: 1, maxEntries: '30' },
+        promptOverrides: {
+          choice: 5,
+          choiceHighlight: null,
+          text: [],
+          free: {},
+          paraphrase: true,
+          repair: false,
+        },
+      },
+    })
+    expect(wrongNested.developer).toEqual(defaultDeveloper)
+    expect(
+      mergeSettings({
+        developer: { protocolOverride: 'chat', fallbackProtocolOverride: 'google' },
+      }).developer,
+    ).toMatchObject({ protocolOverride: 'chat', fallbackProtocolOverride: 'google' })
+    for (const protocol of ['auto', 'chat', 'anthropic', 'google', 'responses']) {
+      expect(mergeSettings({ developer: { protocolOverride: protocol } }).developer.protocolOverride).toBe(protocol)
+    }
+  })
+
+  it('clamps developer numeric and string limits', () => {
+    expect(mergeSettings({ developer: { rawLog: { maxEntries: 1 } } }).developer.rawLog.maxEntries).toBe(5)
+    expect(mergeSettings({ developer: { rawLog: { maxEntries: 999 } } }).developer.rawLog.maxEntries).toBe(100)
+    expect(mergeSettings({ developer: { rawLog: { maxEntries: 4.6 } } }).developer.rawLog.maxEntries).toBe(5)
+    expect(mergeSettings({ developer: { rawLog: { maxEntries: '20' } } }).developer.rawLog.maxEntries).toBe(30)
+    const long = mergeSettings({
+      developer: {
+        promptOverrides: {
+          choice: 'a'.repeat(33000),
+          choiceHighlight: 'b'.repeat(32001),
+          text: 'c'.repeat(32000),
+          free: 'd'.repeat(40000),
+          paraphrase: 'e'.repeat(32001),
+          repair: 'f'.repeat(32001),
+        },
+        extraInstruction: 'g'.repeat(5000),
+      },
+    })
+    expect(long.developer.promptOverrides.choice).toHaveLength(32000)
+    expect(long.developer.promptOverrides.choiceHighlight).toHaveLength(32000)
+    expect(long.developer.promptOverrides.text).toHaveLength(32000)
+    expect(long.developer.promptOverrides.free).toHaveLength(32000)
+    expect(long.developer.promptOverrides.paraphrase).toHaveLength(32000)
+    expect(long.developer.promptOverrides.repair).toHaveLength(32000)
+    expect(long.developer.extraInstruction).toHaveLength(4000)
+  })
+
+  it('migrates v32 settings without developer fields', () => {
+    const v32 = {
+      language: 'en',
+      provider: {
+        preset: 'custom',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        model: 'local',
+        streaming: false,
+      },
+      answer: { language: 'ko', level: 'detailed', showUsage: false },
+      experimental: { enabled: true, highlight: true },
+    }
+    const merged = mergeSettings(v32)
+    expect(merged.developer).toEqual(defaultDeveloper)
+    expect(merged.language).toBe('en')
+    expect(merged.provider.preset).toBe('custom')
+    expect(merged.provider.baseUrl).toBe('http://127.0.0.1:11434/v1')
+    expect(merged.provider.model).toBe('local')
+    expect(merged.provider.streaming).toBe(false)
+    expect(merged.answer).toEqual({ language: 'ko', level: 'detailed', showUsage: false })
+    expect(merged.experimental.highlight).toBe(true)
+  })
+
+  it('preserves developer settings and actions through mergePersisted', () => {
+    const current = useSettings.getState()
+    const next = mergePersisted({ developer: { enabled: true, rawLog: { maxEntries: 50 } } }, current)
+    expect(next.developer.enabled).toBe(true)
+    expect(next.developer.rawLog.maxEntries).toBe(50)
+    expect(typeof next.setDeveloper).toBe('function')
+    expect(typeof next.setDeveloperRawLog).toBe('function')
+    expect(typeof next.setDeveloperPromptOverrides).toBe('function')
+  })
+
+  it('shallow merges top-level developer fields in setters', () => {
+    useSettings.setState({ developer: structuredClone(defaults.developer) })
+    useSettings.getState().setDeveloper({
+      enabled: true,
+      showWarnings: false,
+      protocolOverride: 'chat',
+      fallbackProtocolOverride: 'google',
+    })
+    expect(useSettings.getState().developer).toEqual({
+      ...defaults.developer,
+      enabled: true,
+      showWarnings: false,
+      protocolOverride: 'chat',
+      fallbackProtocolOverride: 'google',
+    })
+  })
+
+  it('clamps developer raw log and prompt overrides in setters', () => {
+    useSettings.setState({ developer: structuredClone(defaults.developer) })
+    useSettings.getState().setDeveloperRawLog({ enabled: true, maxEntries: 1000 })
+    expect(useSettings.getState().developer.rawLog).toEqual({
+      enabled: true,
+      includeScreenshots: false,
+      maxEntries: 100,
+    })
+    useSettings.getState().setDeveloperRawLog({ includeScreenshots: true, maxEntries: 1 })
+    expect(useSettings.getState().developer.rawLog).toEqual({
+      enabled: true,
+      includeScreenshots: true,
+      maxEntries: 5,
+    })
+    useSettings.getState().setDeveloperPromptOverrides({
+      choice: 'a'.repeat(33000),
+      text: 'custom',
+    })
+    expect(useSettings.getState().developer.promptOverrides.choice).toHaveLength(32000)
+    expect(useSettings.getState().developer.promptOverrides.text).toBe('custom')
+    expect(useSettings.getState().developer.promptOverrides.free).toBe('')
+    useSettings.getState().setDeveloper({ extraInstruction: 'e'.repeat(5000) })
+    expect(useSettings.getState().developer.extraInstruction).toHaveLength(4000)
+    expect(useSettings.getState().developer.rawLog.enabled).toBe(true)
+    expect(useSettings.getState().developer.promptOverrides.text).toBe('custom')
+  })
+})
+
 describe('mouse trigger settings', () => {
   it('defaults experimental features off and keeps the warning preference', () => {
     expect(defaults.experimental).toEqual({

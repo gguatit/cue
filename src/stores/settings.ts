@@ -46,6 +46,28 @@ export type MeetingPolicy = 'both' | 'window' | 'process'
 export type AccentChoice = 'system' | 'amber' | 'blue' | 'violet'
 export type ThemeChoice = 'dark' | 'light' | 'system'
 export type MouseTriggerMode = 'off' | 'hold' | 'shake'
+export const PROTOCOL_OVERRIDES = ['auto', 'chat', 'anthropic', 'google', 'responses'] as const
+export type ProtocolOverride = (typeof PROTOCOL_OVERRIDES)[number]
+export interface DeveloperSettings {
+  enabled: boolean
+  showWarnings: boolean
+  protocolOverride: ProtocolOverride
+  fallbackProtocolOverride: ProtocolOverride
+  rawLog: {
+    enabled: boolean
+    includeScreenshots: boolean
+    maxEntries: number
+  }
+  promptOverrides: {
+    choice: string
+    choiceHighlight: string
+    text: string
+    free: string
+    paraphrase: string
+    repair: string
+  }
+  extraInstruction: string
+}
 export type MouseTrigger = {
   mode: MouseTriggerMode
   holdMs: number
@@ -122,6 +144,7 @@ export interface Settings {
     provenance: boolean
     showWarnings: boolean
   }
+  developer: DeveloperSettings
   onboarded: boolean
 }
 
@@ -151,6 +174,9 @@ interface Actions {
   setStorage: (patch: Partial<Settings['storage']>) => void
   setUpdates: (patch: Partial<Settings['updates']>) => void
   setExperimental: (patch: Partial<Settings['experimental']>) => void
+  setDeveloper: (patch: Partial<DeveloperSettings>) => void
+  setDeveloperRawLog: (patch: Partial<DeveloperSettings['rawLog']>) => void
+  setDeveloperPromptOverrides: (patch: Partial<DeveloperSettings['promptOverrides']>) => void
   setOnboarded: (v: boolean) => void
 }
 
@@ -223,6 +249,22 @@ export const defaults: Settings = {
     provenance: false,
     showWarnings: true,
   },
+  developer: {
+    enabled: false,
+    showWarnings: true,
+    protocolOverride: 'auto',
+    fallbackProtocolOverride: 'auto',
+    rawLog: { enabled: false, includeScreenshots: false, maxEntries: 30 },
+    promptOverrides: {
+      choice: '',
+      choiceHighlight: '',
+      text: '',
+      free: '',
+      paraphrase: '',
+      repair: '',
+    },
+    extraInstruction: '',
+  },
   onboarded: false,
 }
 
@@ -236,6 +278,16 @@ const int = (v: unknown, min: number, max: number, fallback: number) =>
     : fallback
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback
+const record = (v: unknown): Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : {}
+const capped = (v: unknown, max: number) => str(v, '').slice(0, max)
+
+const DEVELOPER_PROMPT_MAX = 32000
+const DEVELOPER_EXTRA_INSTRUCTION_MAX = 4000
+const DEVELOPER_LOG_MIN = 5
+const DEVELOPER_LOG_MAX = 100
 
 export function mergeSettings(persisted: unknown): Settings {
   const p = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<Settings>
@@ -311,6 +363,45 @@ export function mergeSettings(persisted: unknown): Settings {
     shakeMinDelta: int(p.mouse?.shakeMinDelta, 2, 50, defaults.mouse.shakeMinDelta),
     shakeCooldownMs: int(p.mouse?.shakeCooldownMs, 0, 5000, defaults.mouse.shakeCooldownMs),
     holdCooldownMs: int(p.mouse?.holdCooldownMs, 0, 5000, defaults.mouse.holdCooldownMs),
+  }
+  const developerRaw = record(p.developer)
+  const rawLogRaw = record(developerRaw.rawLog)
+  const promptOverridesRaw = record(developerRaw.promptOverrides)
+  const developer: DeveloperSettings = {
+    enabled: bool(developerRaw.enabled, defaults.developer.enabled),
+    showWarnings: bool(developerRaw.showWarnings, defaults.developer.showWarnings),
+    protocolOverride: oneOf(
+      developerRaw.protocolOverride,
+      PROTOCOL_OVERRIDES,
+      defaults.developer.protocolOverride,
+    ),
+    fallbackProtocolOverride: oneOf(
+      developerRaw.fallbackProtocolOverride,
+      PROTOCOL_OVERRIDES,
+      defaults.developer.fallbackProtocolOverride,
+    ),
+    rawLog: {
+      enabled: bool(rawLogRaw.enabled, defaults.developer.rawLog.enabled),
+      includeScreenshots: bool(
+        rawLogRaw.includeScreenshots,
+        defaults.developer.rawLog.includeScreenshots,
+      ),
+      maxEntries: int(
+        rawLogRaw.maxEntries,
+        DEVELOPER_LOG_MIN,
+        DEVELOPER_LOG_MAX,
+        defaults.developer.rawLog.maxEntries,
+      ),
+    },
+    promptOverrides: {
+      choice: capped(promptOverridesRaw.choice, DEVELOPER_PROMPT_MAX),
+      choiceHighlight: capped(promptOverridesRaw.choiceHighlight, DEVELOPER_PROMPT_MAX),
+      text: capped(promptOverridesRaw.text, DEVELOPER_PROMPT_MAX),
+      free: capped(promptOverridesRaw.free, DEVELOPER_PROMPT_MAX),
+      paraphrase: capped(promptOverridesRaw.paraphrase, DEVELOPER_PROMPT_MAX),
+      repair: capped(promptOverridesRaw.repair, DEVELOPER_PROMPT_MAX),
+    },
+    extraInstruction: capped(developerRaw.extraInstruction, DEVELOPER_EXTRA_INSTRUCTION_MAX),
   }
   const merged: Settings = {
     shortcut,
@@ -401,6 +492,7 @@ export function mergeSettings(persisted: unknown): Settings {
       provenance: bool(p.experimental?.provenance, defaults.experimental.provenance),
       showWarnings: bool(p.experimental?.showWarnings, defaults.experimental.showWarnings),
     },
+    developer,
     onboarded: bool(p.onboarded, defaults.onboarded),
   }
   if (legacyCursorAnswer) merged.display = { ...merged.display, textPosition: 'cursor' }
@@ -527,11 +619,29 @@ export const useSettings = create<Settings & Actions>()(
       setStorage: (patch) => set((s) => ({ storage: { ...s.storage, ...patch } })),
       setUpdates: (patch) => set((s) => ({ updates: { ...s.updates, ...patch } })),
       setExperimental: (patch) => set((s) => ({ experimental: { ...s.experimental, ...patch } })),
+      setDeveloper: (patch) =>
+        set((s) => ({
+          developer: mergeSettings({ ...s, developer: { ...s.developer, ...patch } }).developer,
+        })),
+      setDeveloperRawLog: (patch) =>
+        set((s) => ({
+          developer: mergeSettings({
+            ...s,
+            developer: { ...s.developer, rawLog: { ...s.developer.rawLog, ...patch } },
+          }).developer,
+        })),
+      setDeveloperPromptOverrides: (patch) =>
+        set((s) => ({
+          developer: mergeSettings({
+            ...s,
+            developer: { ...s.developer, promptOverrides: { ...s.developer.promptOverrides, ...patch } },
+          }).developer,
+        })),
       setOnboarded: (v) => set({ onboarded: v }),
     }),
     {
       name: 'cue-settings',
-      version: 32,
+      version: 33,
       migrate: (persisted) => mergeSettings(persisted),
       merge: mergePersisted,
     },
