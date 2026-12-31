@@ -1,4 +1,5 @@
 import { useEffect, useId } from 'react'
+import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { useT } from '../i18n'
 import { exit, fade, panel } from '../lib/motion'
@@ -11,6 +12,7 @@ export default function ConfirmDialog({
   cancelLabel,
   danger = false,
   busy = false,
+  children,
   onCancel,
   onConfirm,
 }: {
@@ -20,6 +22,7 @@ export default function ConfirmDialog({
   cancelLabel?: string
   danger?: boolean
   busy?: boolean
+  children?: ReactNode
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -65,6 +68,7 @@ export default function ConfirmDialog({
         <p id={`${id}-desc`} className="mt-2 text-xs leading-relaxed text-zinc-400">
           {description}
         </p>
+        {children && <div className="mt-3 text-xs text-ink-2">{children}</div>}
         <div className="mt-4 flex justify-end gap-2">
           <Button type="button" disabled={busy} onClick={onCancel} autoFocus>
             {cancelLabel ?? t('Cancel', '취소')}
