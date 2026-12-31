@@ -128,6 +128,8 @@ fn verify_provider<'a>(
     base_url: &'a str,
     model: &'a str,
     key: &'a str,
+    protocol: Option<crate::ai::Api>,
+    prompts: Option<&'a crate::ai::PromptOverrides>,
 ) -> crate::ai::Provider<'a> {
     // Extra JSON is tuned for the primary model's protocol. Applying it to a
     // verifier on another protocol can make the request invalid (for example,
@@ -138,24 +140,33 @@ fn verify_provider<'a>(
         model,
         extra: "",
         key,
+        protocol,
+        prompts,
     }
 }
 
+#[derive(Debug)]
 struct FallbackProfile {
     preset: String,
     base_url: String,
     model: String,
     key: String,
+    protocol: Option<crate::ai::Api>,
 }
 
 impl FallbackProfile {
-    fn provider(&self) -> crate::ai::Provider<'_> {
+    fn provider<'a>(
+        &'a self,
+        prompts: Option<&'a crate::ai::PromptOverrides>,
+    ) -> crate::ai::Provider<'a> {
         crate::ai::Provider {
             preset: &self.preset,
             base_url: &self.base_url,
             model: &self.model,
             extra: "",
             key: &self.key,
+            protocol: self.protocol,
+            prompts,
         }
     }
 }
@@ -165,24 +176,32 @@ fn resolve_fallback_profile(
     base_url: &str,
     model: &str,
     local_only: bool,
-) -> Option<FallbackProfile> {
+    protocol_override: Option<&str>,
+) -> Result<Option<FallbackProfile>, String> {
+    let protocol = crate::ai::Api::parse_override(protocol_override.unwrap_or("auto"))?;
     let preset = preset.trim();
     let model = model.trim();
+    let protocol = crate::ai::resolve_protocol(preset, protocol)?;
     if preset.is_empty() || model.is_empty() {
-        return None;
+        return Ok(None);
     }
     let base_url = base_url.trim();
-    crate::ai::validate_base_url(preset, base_url).ok()?;
-    if local_only && !crate::ai::is_local_endpoint(preset, base_url) {
-        return None;
+    if crate::ai::validate_base_url(preset, base_url).is_err() {
+        return Ok(None);
     }
-    let key = provider_key(preset, base_url).ok()?;
-    Some(FallbackProfile {
+    if local_only && !crate::ai::is_local_endpoint(preset, base_url) {
+        return Ok(None);
+    }
+    let Ok(key) = provider_key(preset, base_url) else {
+        return Ok(None);
+    };
+    Ok(Some(FallbackProfile {
         preset: preset.to_string(),
         base_url: base_url.to_string(),
         model: model.to_string(),
         key,
-    })
+        protocol,
+    }))
 }
 
 type ChoiceResult = Result<(Vec<String>, Option<crate::ai::Usage>, bool), String>;
@@ -248,7 +267,7 @@ async fn answers_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider();
+                let fb = profile.provider(provider.prompts);
                 return crate::ai::request_answers_from(client, &fb, b64, cx, cy, w, h, started)
                     .await
                     .map(|(answers, usage)| (answers, usage, true));
@@ -293,7 +312,7 @@ async fn answers_with_highlight_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider();
+                let fb = profile.provider(provider.prompts);
                 return crate::ai::request_answers_highlight_from(
                     client, &fb, b64, cx, cy, w, h, started,
                 )
@@ -351,7 +370,7 @@ async fn text_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider();
+                let fb = profile.provider(provider.prompts);
                 return crate::ai::request_text_from(
                     client, &fb, capture, paraphrase, language, level, started,
                 )
@@ -406,7 +425,7 @@ async fn free_with_fallback(
             if let Some(profile) = fallback_profile
                 .filter(|_| crate::ai::profile_fallback_allowed(&error))
             {
-                let fb = profile.provider();
+                let fb = profile.provider(provider.prompts);
                 return crate::ai::request_free_from(
                     client,
                     &fb,
@@ -695,6 +714,7 @@ pub async fn capture_and_answer(
     highlight: Option<bool>,
     predictive: Option<bool>,
     meeting_policy: String,
+    dev_overrides: Option<crate::ai::DevOverrides>,
 ) -> Result<AnswerPayload, String> {
     let highlight = highlight.unwrap_or(false);
     let predictive = predictive.unwrap_or(false);
@@ -708,6 +728,27 @@ pub async fn capture_and_answer(
     let work_started = Instant::now();
     crate::ai::validate_local_only(local_only, &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
+    let protocol_override = dev_overrides
+        .as_ref()
+        .and_then(|overrides| overrides.protocol_override.as_deref());
+    let protocol = crate::ai::Api::parse_override(protocol_override.unwrap_or("auto"))?;
+    let protocol = crate::ai::resolve_protocol(&preset, protocol)?;
+    let prompt_overrides = match dev_overrides
+        .as_ref()
+        .and_then(|overrides| overrides.prompt_overrides.as_ref())
+    {
+        Some(prompts) => prompts.sanitize()?,
+        None => None,
+    };
+    let fallback_profile = resolve_fallback_profile(
+        &fallback_profile_preset,
+        &fallback_profile_base_url,
+        &fallback_profile_model,
+        local_only,
+        dev_overrides
+            .as_ref()
+            .and_then(|overrides| overrides.fallback_profile_protocol.as_deref()),
+    )?;
     let key = provider_key(&preset, &base_url)?;
     if prepare_overlay {
         // Create the overlay on the main thread without blocking capture/AI.
@@ -800,16 +841,20 @@ pub async fn capture_and_answer(
         model: &model,
         extra: &extra_json,
         key: &key,
+        protocol,
+        prompts: prompt_overrides.as_ref(),
     };
     let fallback_name = fallback_model.trim();
-    let fallback = (!fallback_name.is_empty() && fallback_name != model)
-        .then(|| verify_provider(&preset, &base_url, fallback_name, &key));
-    let fallback_profile = resolve_fallback_profile(
-        &fallback_profile_preset,
-        &fallback_profile_base_url,
-        &fallback_profile_model,
-        local_only,
-    );
+    let fallback = (!fallback_name.is_empty() && fallback_name != model).then(|| {
+        verify_provider(
+            &preset,
+            &base_url,
+            fallback_name,
+            &key,
+            protocol,
+            prompt_overrides.as_ref(),
+        )
+    });
     if mode == "free" {
         if stream && !paraphrase {
             return match streamed_text(
@@ -899,7 +944,14 @@ pub async fn capture_and_answer(
                 let box_ = box_.map(|b| monitor_box(b, &cap));
                 let verify = verify_model.trim();
                 if consensus && !verify.is_empty() && verify != model {
-                    let verifier = verify_provider(&preset, &base_url, verify, &key);
+                    let verifier = verify_provider(
+                        &preset,
+                        &base_url,
+                        verify,
+                        &key,
+                        protocol,
+                        prompt_overrides.as_ref(),
+                    );
                     let secondary = crate::ai::request_answers_from(
                         &state.http,
                         &verifier,
@@ -945,7 +997,14 @@ pub async fn capture_and_answer(
             }
             let verify = verify_model.trim();
             if consensus && !verify.is_empty() && verify != model {
-                let verifier = verify_provider(&preset, &base_url, verify, &key);
+                let verifier = verify_provider(
+                    &preset,
+                    &base_url,
+                    verify,
+                    &key,
+                    protocol,
+                    prompt_overrides.as_ref(),
+                );
                 let (primary, secondary) = tokio::join!(
                     answers_with_fallback(
                         &state.http,
@@ -1521,9 +1580,12 @@ pub async fn test_connection(
     model: String,
     extra_json: String,
     local_only: Option<bool>,
+    protocol_override: Option<String>,
 ) -> Result<bool, String> {
     crate::ai::validate_local_only(local_only.unwrap_or(false), &preset, &base_url)?;
     crate::ai::validate_base_url(&preset, &base_url)?;
+    let protocol = crate::ai::Api::parse_override(protocol_override.as_deref().unwrap_or("auto"))?;
+    let protocol = crate::ai::resolve_protocol(&preset, protocol)?;
     let key = provider_key(&preset, &base_url)?;
     let p = crate::ai::Provider {
         preset: &preset,
@@ -1531,8 +1593,15 @@ pub async fn test_connection(
         model: &model,
         extra: &extra_json,
         key: &key,
+        protocol,
+        prompts: None,
     };
     crate::ai::test(&state.http, &p).await
+}
+
+#[tauri::command]
+pub fn dev_prompt_defaults() -> crate::ai::PromptDefaults {
+    crate::ai::prompt_defaults()
 }
 
 #[tauri::command]
@@ -2687,7 +2756,14 @@ mod tests {
 
     #[test]
     fn verifier_ignores_primary_extra_parameters() {
-        let provider = verify_provider("openai", "https://api.openai.com/v1", "gpt-4o-mini", "key");
+        let provider = verify_provider(
+            "openai",
+            "https://api.openai.com/v1",
+            "gpt-4o-mini",
+            "key",
+            None,
+            None,
+        );
         assert_eq!(provider.extra, "");
     }
 
@@ -2707,5 +2783,209 @@ mod tests {
         assert!(cache_shape_matches(&raw, false, monitor, (110, 100)));
         assert!(!cache_shape_matches(&raw, true, monitor, (100, 100)));
         assert!(!cache_shape_matches(&raw, false, monitor, (125, 100)));
+    }
+
+    #[test]
+    fn fallback_profile_rejects_builtin_or_unknown_protocol_override() {
+        assert_eq!(
+            resolve_fallback_profile(
+                "openai",
+                "https://api.openai.com/v1",
+                "gpt-5.5",
+                false,
+                Some("chat")
+            )
+            .unwrap_err(),
+            "config"
+        );
+        assert_eq!(
+            resolve_fallback_profile(
+                "opencode",
+                "https://opencode.ai/inference/openai/v1",
+                "claude-sonnet-4-5",
+                false,
+                Some("anthropic")
+            )
+            .unwrap_err(),
+            "config"
+        );
+        assert_eq!(
+            resolve_fallback_profile("", "", "", false, Some("bogus")).unwrap_err(),
+            "config"
+        );
+    }
+
+    #[test]
+    fn fallback_profile_provider_carries_protocol_and_prompts() {
+        let prompts = crate::ai::PromptOverrides {
+            choice: Some("custom".into()),
+            ..Default::default()
+        };
+        let profile = FallbackProfile {
+            preset: "custom".into(),
+            base_url: "http://127.0.0.1:11434/v1".into(),
+            model: "m".into(),
+            key: "k".into(),
+            protocol: Some(crate::ai::Api::Google),
+        };
+        let provider = profile.provider(Some(&prompts));
+        assert_eq!(provider.protocol, Some(crate::ai::Api::Google));
+        assert_eq!(provider.extra, "");
+        assert_eq!(
+            provider.prompts.and_then(|p| p.choice.as_deref()),
+            Some("custom")
+        );
+    }
+
+    #[test]
+    fn verifier_inherits_primary_protocol_and_prompts() {
+        let prompts = crate::ai::PromptOverrides {
+            choice_highlight: Some("highlight".into()),
+            ..Default::default()
+        };
+        let provider = verify_provider(
+            "custom",
+            "https://proxy.example/v1",
+            "verifier",
+            "key",
+            Some(crate::ai::Api::Anthropic),
+            Some(&prompts),
+        );
+        assert_eq!(provider.extra, "");
+        assert_eq!(provider.protocol, Some(crate::ai::Api::Anthropic));
+        assert_eq!(
+            provider.prompts.and_then(|p| p.choice_highlight.as_deref()),
+            Some("highlight")
+        );
+    }
+
+    #[test]
+    fn dev_prompt_defaults_command_returns_all_templates() {
+        let defaults = dev_prompt_defaults();
+        let json = serde_json::to_value(&defaults).unwrap();
+        for key in [
+            "choice",
+            "choiceHighlight",
+            "text",
+            "free",
+            "paraphrase",
+            "repair",
+        ] {
+            assert!(json.get(key).and_then(|v| v.as_str()).is_some(), "{key}");
+        }
+    }
+
+    struct TestReply {
+        status: u16,
+        body: String,
+    }
+
+    fn capture_sequence(replies: Vec<TestReply>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_clone = seen.clone();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                let mut len = 0usize;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    request.push_str(&line);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("content-length:") {
+                        len = value.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut body = vec![0u8; len];
+                let _ = reader.read_exact(&mut body);
+                request.push_str(&String::from_utf8_lossy(&body));
+                seen_clone.lock().unwrap().push(request);
+                let reason = if reply.status == 200 { "OK" } else { "Error" };
+                let head = format!(
+                    "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    reply.status,
+                    reason,
+                    reply.body.len()
+                );
+                stream.write_all(head.as_bytes()).unwrap();
+                stream.write_all(reply.body.as_bytes()).unwrap();
+                stream.flush().unwrap();
+            }
+        });
+        (format!("http://{addr}/v1"), seen)
+    }
+
+    #[test]
+    fn fallback_profile_wire_uses_its_protocol() {
+        let google_ok = serde_json::json!({
+            "candidates": [{"content": {"parts": [{"text": "{\"answers\":[\"B\"]}"}]}}]
+        })
+        .to_string();
+        let (base, seen) = capture_sequence(vec![
+            TestReply {
+                status: 400,
+                body: "{\"error\":{\"type\":\"ModelProtocolUnsupported\"}}".into(),
+            },
+            TestReply {
+                status: 200,
+                body: google_ok,
+            },
+        ]);
+        let primary = crate::ai::Provider {
+            preset: "custom",
+            base_url: &base,
+            model: "m1",
+            extra: "",
+            key: "k1",
+            protocol: Some(crate::ai::Api::Anthropic),
+            prompts: None,
+        };
+        let profile = FallbackProfile {
+            preset: "custom".into(),
+            base_url: base.clone(),
+            model: "m2".into(),
+            key: "k2".into(),
+            protocol: Some(crate::ai::Api::Google),
+        };
+        let (answers, _, fallback_used) = tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            answers_with_fallback(
+                &client,
+                &primary,
+                None,
+                Some(&profile),
+                "image",
+                10,
+                20,
+                100,
+                200,
+                std::time::Instant::now(),
+            )
+            .await
+        })
+        .unwrap();
+        assert!(fallback_used);
+        assert_eq!(answers, vec!["B"]);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].starts_with("POST /v1/messages "), "{}", seen[0]);
+        assert!(seen[0].to_ascii_lowercase().contains("x-api-key: k1"));
+        assert!(
+            seen[1].starts_with("POST /v1/models/m2:generateContent "),
+            "{}",
+            seen[1]
+        );
+        assert!(seen[1].to_ascii_lowercase().contains("x-goog-api-key: k2"));
     }
 }

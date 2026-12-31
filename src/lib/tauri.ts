@@ -6,9 +6,21 @@ import type {
   MouseTrigger,
   TextPosition,
 } from '../stores/settings'
+import type { DevOverrides, DevPromptOverrides } from './developerSettings'
 
 export type OverlayPosition = TextPosition | 'cursor'
 import type { MouseButton } from './shortcutKeys'
+
+export type { DevOverrides, DevPromptOverrides }
+
+export interface PromptDefaults {
+  choice: string
+  choiceHighlight: string
+  text: string
+  free: string
+  paraphrase: string
+  repair: string
+}
 
 export const isTauri = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -129,7 +141,17 @@ export const testConnection = (
   model: string,
   extraJson: string,
   localOnly = false,
-) => invoke<boolean>('test_connection', { preset, baseUrl, model, extraJson, localOnly })
+  protocolOverride = 'auto',
+) =>
+  invoke<boolean>('test_connection', {
+    preset,
+    baseUrl,
+    model,
+    extraJson,
+    localOnly,
+    protocolOverride,
+  })
+export const devPromptDefaults = () => invoke<PromptDefaults>('dev_prompt_defaults')
 export const listModels = (preset: string, baseUrl: string, localOnly = false) =>
   invoke<string[]>('list_models', { preset, baseUrl, localOnly })
 export interface Verification {
@@ -211,6 +233,7 @@ export const captureAndAnswer = (
   highlight = false,
   predictive = false,
   meetingPolicy = '',
+  devOverrides: DevOverrides | null = null,
 ) =>
   invoke<CaptureResult>('capture_and_answer', {
     preset,
@@ -237,6 +260,7 @@ export const captureAndAnswer = (
     highlight,
     predictive,
     meetingPolicy,
+    devOverrides,
   })
 export const showOverlay = (
   answer: string,

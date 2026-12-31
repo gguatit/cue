@@ -12,6 +12,7 @@ import { errorMessage, useT } from '../../i18n'
 import { filterChatModels, nextModel, nextVerifyModel } from '../../lib/modelPick'
 import { fallbackIgnoredByLocalOnly, isLoopbackUrl, needsApiKey } from '../../lib/localEndpoint'
 import { capabilityStale, getCapability, setVisionCapability } from '../../lib/modelCapabilities'
+import { buildDevOverrides } from '../../lib/developerSettings'
 import {
   PRESETS,
   useSettings,
@@ -304,6 +305,7 @@ export default function AiTab() {
         provider.model,
         provider.extraJson,
         useSettings.getState().privacy.localOnly,
+        buildDevOverrides(useSettings.getState())?.protocolOverride ?? 'auto',
       )
       setVisionCapability(provider.preset, provider.baseUrl, provider.model, ok)
       if (ok) {

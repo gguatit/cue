@@ -13,6 +13,7 @@ import {
   testConnection,
 } from '../../lib/tauri'
 import { isLoopbackUrl } from '../../lib/localEndpoint'
+import { buildDevOverrides } from '../../lib/developerSettings'
 import { useSettings } from '../../stores/settings'
 
 type Check = 'ok' | 'warn' | 'fail' | 'unknown' | 'off'
@@ -131,6 +132,7 @@ export default function ExamReadiness() {
             current.provider.model,
             current.provider.extraJson,
             current.privacy.localOnly,
+            buildDevOverrides(current)?.protocolOverride ?? 'auto',
           )
           setMessage(
             ok

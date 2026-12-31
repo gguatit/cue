@@ -55,6 +55,7 @@ beforeEach(() => {
     storage: structuredClone(defaults.storage),
     stealth: structuredClone(defaults.stealth),
     experimental: structuredClone(defaults.experimental),
+    developer: structuredClone(defaults.developer),
   })
   useAnswer.setState({
     mode: { kind: 'idle' },
@@ -123,6 +124,7 @@ describe('answer store', () => {
       false,
       false,
       'both',
+      null,
     )
     expect(useAnswer.getState().mode).toEqual({ kind: 'answer', answers: ['C'] })
   })
@@ -160,6 +162,62 @@ describe('answer store', () => {
       false,
       false,
       'both',
+      null,
+    )
+  })
+
+  it('passes developer overrides to capture when developer mode is enabled', async () => {
+    vi.mocked(captureAndAnswer).mockResolvedValue({ kind: 'choice', answers: ['C'] })
+    useSettings.setState({
+      provider: {
+        ...defaults.provider,
+        preset: 'custom',
+        baseUrl: 'https://x/v1',
+        model: 'm',
+      },
+      developer: {
+        ...defaults.developer,
+        enabled: true,
+        protocolOverride: 'google',
+        fallbackProtocolOverride: 'anthropic',
+        promptOverrides: {
+          ...defaults.developer.promptOverrides,
+          choice: 'Custom {cx}',
+        },
+        extraInstruction: 'Be brief',
+      },
+    })
+    await useAnswer.getState().run(false)
+    expect(captureAndAnswer).toHaveBeenCalledWith(
+      'custom',
+      'https://x/v1',
+      'm',
+      '',
+      'choice',
+      false,
+      false,
+      'auto',
+      'normal',
+      'exam',
+      '',
+      false,
+      '',
+      '',
+      '',
+      '',
+      '',
+      false,
+      false,
+      false,
+      'bottom-right',
+      false,
+      false,
+      'both',
+      {
+        protocolOverride: 'google',
+        fallbackProfileProtocol: 'auto',
+        promptOverrides: { choice: 'Custom {cx}', extraInstruction: 'Be brief' },
+      },
     )
   })
 
@@ -422,6 +480,7 @@ describe('answer store', () => {
       false,
       false,
       'both',
+      null,
     )
     expect(useAnswer.getState().mode).toEqual({ kind: 'text', text: '광합성입니다.' })
     expect(setTrayLoading).toHaveBeenCalled()
@@ -978,6 +1037,7 @@ describe('answer store', () => {
       false,
       false,
       'both',
+      null,
     )
     expect(showOverlay).toHaveBeenCalledWith('Explanation', 'text', 12000, undefined, 'bottom-right')
     expect(useAnswer.getState().history[0]).toMatchObject({ answers: [], text: 'Explanation' })
@@ -1042,7 +1102,8 @@ describe('answer store', () => {
     await useAnswer.getState().run(false)
 
     const args = vi.mocked(captureAndAnswer).mock.calls.at(-1)
-    expect(args?.slice(-3, -1)).toEqual([true, false])
+    expect(args).toHaveLength(25)
+    expect(args?.slice(-4, -1)).toEqual([true, false, 'both'])
     expect(showOverlay).toHaveBeenCalledWith(
       'B',
       'badge',

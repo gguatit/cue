@@ -216,6 +216,7 @@ fn main() {
             commands::blink_answer,
             commands::blink_brightness,
             commands::check_extra,
+            commands::dev_prompt_defaults,
             commands::test_connection,
             commands::list_models,
             commands::set_api_key,

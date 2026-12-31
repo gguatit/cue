@@ -26,6 +26,7 @@ import {
 } from '../lib/trayDisplay'
 import { t } from '../i18n'
 import { setVisionCapability } from '../lib/modelCapabilities'
+import { buildDevOverrides } from '../lib/developerSettings'
 import { useSettings } from './settings'
 
 export type AnswerMode =
@@ -636,7 +637,9 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       const my = ++seq
       set({ running: true, mode: { kind: 'loading' } })
       void hideOverlay().catch(() => {})
-      const { provider, answer, privacy, stealth, display: displaySettings } = useSettings.getState()
+      const settingsNow = useSettings.getState()
+      const { provider, answer, privacy, stealth, display: displaySettings } = settingsNow
+      const devOverrides = buildDevOverrides(settingsNow)
       const freeMode = mode === 'free'
       const textMode = freeMode || provider.answerType === 'text'
       const requestProvider = provider.preset
@@ -729,6 +732,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
             exp.enabled && exp.highlight,
             exp.enabled && exp.predictive,
             stealth.meetingSafe ? stealth.meetingPolicy : '',
+            devOverrides,
           )
         }
         if (seq !== my) return
