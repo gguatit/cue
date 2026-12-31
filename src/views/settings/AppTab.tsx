@@ -4,7 +4,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { Presence } from '../../components/Presence'
 import { exit, fade, layoutSpring } from '../../lib/motion'
 import { Button, Group, GroupHeader, Input, Row, SegmentedControl, Select, Toggle } from '../../components/ui'
-import { errorMessage, useT } from '../../i18n'
+import { errorMessage, t, useT } from '../../i18n'
 import {
   addProfile,
   buildExportPayload,
@@ -16,25 +16,65 @@ import {
 import { beginBlurGuard } from '../../lib/blurGuard'
 import { applyTrayMenuLabels } from '../../lib/startup'
 import {
-  getAutostart,
-  setAutostart,
-  setContentProtection,
-  setFreeShortcut,
-  setGuard,
-  setHideFromTaskbar,
-  setLastShortcuts,
-  setMouseTrigger,
-  setPanicShortcut,
-  setShortcut,
-} from '../../lib/tauri'
+  applySettingsPatch,
+  needsApplyConfirm,
+  validateAdminUnchanged,
+} from '../../lib/settingsApply'
+import { getAutostart, setAutostart } from '../../lib/tauri'
 import { useAnswer } from '../../stores/answer'
 import {
   mergeSettings,
   useSettings,
   type AccentChoice,
   type Language,
+  type Settings,
   type ThemeChoice,
 } from '../../stores/settings'
+
+export type BackupSource = 'import' | 'profile'
+
+export function backupApplyDecision(
+  current: Settings,
+  next: Settings,
+): 'admin' | 'confirm' | 'apply' {
+  if (!validateAdminUnchanged(current, next)) return 'admin'
+  return needsApplyConfirm(current, next) ? 'confirm' : 'apply'
+}
+
+export function backupAdminNotice(): string {
+  return t(
+    'These settings change administrator mode. Change it in the Protection tab instead.',
+    '이 설정은 관리자 모드를 바꿉니다. 보호 탭에서 변경하세요.',
+  )
+}
+
+export function BackupApplyDialog({
+  source,
+  onCancel,
+  onConfirm,
+}: {
+  source: BackupSource
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const t = useT()
+  return (
+    <ConfirmDialog
+      title={
+        source === 'profile'
+          ? t('Apply this profile?', '이 프로필을 적용할까요?')
+          : t('Apply imported settings?', '가져온 설정을 적용할까요?')
+      }
+      description={t(
+        'These settings change the AI endpoint or model, delete stored history, change protection or administrator mode, enable the guard, or change developer settings. Apply them?',
+        '이 설정은 AI 주소나 모델을 바꾸거나 저장된 기록을 삭제하고, 보호·관리자 모드를 변경하거나 보호 기능·개발자 설정을 적용합니다. 적용할까요?',
+      )}
+      confirmLabel={t('Apply', '적용')}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  )
+}
 
 function SettingsGroup({
   title,
@@ -74,20 +114,10 @@ export default function AppTab() {
   const [profileName, setProfileName] = useState('')
   const [backupMessage, setBackupMessage] = useState('')
   const [pendingApply, setPendingApply] = useState<{
-    next: ReturnType<typeof mergeSettings>
-    source: 'import' | 'profile'
+    next: Settings
+    source: BackupSource
   } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  const needsConfirm = (next: ReturnType<typeof mergeSettings>) => {
-    const current = useSettings.getState()
-    return (
-      next.provider.preset !== current.provider.preset ||
-      next.provider.baseUrl !== current.provider.baseUrl ||
-      (current.storage.history && !next.storage.history) ||
-      (!current.stealth.guard && next.stealth.guard)
-    )
-  }
 
   const usageText = (usage: { input?: number; output?: number; total?: number }) =>
     t(
@@ -97,43 +127,6 @@ export default function AppTab() {
       .replace('{input}', String(usage.input ?? '—'))
       .replace('{output}', String(usage.output ?? '—'))
       .replace('{total}', String(usage.total ?? '—'))
-
-  const applySettings = async (next: ReturnType<typeof mergeSettings>): Promise<boolean> => {
-    const failures = new Set<string>()
-    const logError = (code: string) => void useAnswer.getState().logError(code)
-    const attempt = async (run: () => Promise<unknown>, code: string) => {
-      try {
-        await run()
-      } catch (error) {
-        failures.add(typeof error === 'string' && error ? error : code)
-      }
-    }
-    // Persist the intent first so a failed registration cannot leave the app
-    // showing old settings while Windows uses new ones. Startup re-applies.
-    useSettings.setState(next)
-    void applyTrayMenuLabels()
-    await attempt(
-      () => setShortcut(next.shortcut.accelerator, next.shortcut.click, next.shortcut.button),
-      'shortcut',
-    )
-    await attempt(() => setFreeShortcut(next.free.enabled, next.free.button), 'shortcut')
-    await attempt(() => setMouseTrigger(next.mouse), 'gesture')
-    await attempt(() => setPanicShortcut(next.panic.accelerator), 'shortcut')
-    await attempt(
-      () => setLastShortcuts(next.last.show.accelerator, next.last.copy.accelerator),
-      'shortcut',
-    )
-    await Promise.all([
-      attempt(() => setContentProtection(next.stealth.contentProtection), 'stealth'),
-      attempt(() => setHideFromTaskbar(next.stealth.skipTaskbar), 'stealth'),
-      attempt(() => setGuard(next.stealth.guard), 'guard'),
-    ])
-    if (failures.size > 0) {
-      failures.forEach(logError)
-      return false
-    }
-    return true
-  }
 
   const exportJson = () => {
     try {
@@ -151,11 +144,12 @@ export default function AppTab() {
     }
   }
 
-  const applyAndReport = async (
-    next: ReturnType<typeof mergeSettings>,
-    source: 'import' | 'profile',
-  ) => {
-    const applied = await applySettings(next)
+  const applyAndReport = async (next: Settings, source: BackupSource) => {
+    if (!validateAdminUnchanged(useSettings.getState(), next)) {
+      setBackupMessage(backupAdminNotice())
+      return
+    }
+    const applied = await applySettingsPatch(next)
     setBackupMessage(
       applied
         ? source === 'profile'
@@ -165,14 +159,23 @@ export default function AppTab() {
     )
   }
 
+  const requestBackupApply = async (next: Settings, source: BackupSource) => {
+    const decision = backupApplyDecision(useSettings.getState(), next)
+    if (decision === 'admin') {
+      setBackupMessage(backupAdminNotice())
+      return
+    }
+    if (decision === 'confirm') {
+      setPendingApply({ next, source })
+      return
+    }
+    await applyAndReport(next, source)
+  }
+
   const importJson = async (file: File) => {
     try {
       const next = parseImport(await file.text())
-      if (needsConfirm(next)) {
-        setPendingApply({ next, source: 'import' })
-        return
-      }
-      await applyAndReport(next, 'import')
+      await requestBackupApply(next, 'import')
     } catch {
       setBackupMessage(t('This file is not a valid Cue settings backup.', '올바른 Cue 설정 백업 파일이 아닙니다.'))
     }
@@ -198,11 +201,7 @@ export default function AppTab() {
 
   const applyProfile = async (profile: Profile) => {
     const next = mergeSettings(profile.settings)
-    if (needsConfirm(next)) {
-      setPendingApply({ next, source: 'profile' })
-      return
-    }
-    await applyAndReport(next, 'profile')
+    await requestBackupApply(next, 'profile')
   }
 
   const removeProfile = (profile: Profile) => {
@@ -518,17 +517,8 @@ export default function AppTab() {
       </Group>
       <AnimatePresence>
         {pendingApply && (
-          <ConfirmDialog
-            title={
-              pendingApply.source === 'profile'
-                ? t('Apply this profile?', '이 프로필을 적용할까요?')
-                : t('Apply imported settings?', '가져온 설정을 적용할까요?')
-            }
-            description={t(
-              'These settings change the AI endpoint, delete stored history, or enable the guard. Apply them?',
-              '이 설정은 AI 주소를 바꾸거나 저장된 기록을 삭제하거나 보호 기능을 켭니다. 적용할까요?',
-            )}
-            confirmLabel={t('Apply', '적용')}
+          <BackupApplyDialog
+            source={pendingApply.source}
             onCancel={() => setPendingApply(null)}
             onConfirm={() => void confirmApply()}
           />
