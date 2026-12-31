@@ -113,7 +113,7 @@ global shortcut / mouse hook
 | 파싱 | `parse_answers`, JSON/텍스트 추출 |
 | 교정 | 잘못된 JSON에 대해 **한 번만** correction 요청 |
 | 교차 검증 | `merge_consensus` — 1차/2차 답 비교 |
-| 대체 | `answers_with_fallback`, `text_with_fallback`, `free_with_fallback` |
+| 대체 | `answers_with_fallback`, `text_with_fallback`, `free_with_fallback` — 같은 공급자 `fallbackModel`과 다른 공급자 `fallbackProfile` |
 | 사용량 | `extract_usage`, `merge_usage`, `flatten_usage` |
 | 스트리밍 | SSE 파싱, 누적 텍스트 콜백, 80ms throttle |
 | 정리 | `sanitize_text` — 보이지 않는 문자·HTML 태그 제거 |
@@ -137,8 +137,9 @@ global shortcut / mouse hook
   → JSON 형식 오류
     → correction_body로 1회 교정
     → 다시 실패: parse 오류
-  → 대체 모델 설정?
-    → fallback_allowed 오류면 대체 모델로 1회
+  → 대체 모델·대체 프로필 설정?
+    → 허용 오류(네트워크·타임아웃·5xx·model_protocol)면 1회 대체
+    → 로컬 전용 모드에서는 비루프백 대체 프로필을 사용하지 않음
   → 서술형 스트리밍 실패
     → 같은 요청 안에서 비스트림 1회
     → 둘 다 실패: 오버레이 숨김
@@ -150,9 +151,9 @@ global shortcut / mouse hook
 
 ```text
 AnswerPayload
-  ├─ Choice { answers, verification, usage, highlight }
-  ├─ Text { text, usage, streamed }
-  └─ None { reason }
+  ├─ Choice { answers, verification, usage, highlight, fallback?, timings? }
+  ├─ Text { text, usage, streamed, fallback?, timings? }
+  └─ None { reason, timings? }
 ```
 
 ### 출력 방식
@@ -274,13 +275,15 @@ AnswerPayload
 
 - `free`
 - `mouse`: hold/shake, ms/px
-- `provider`: preset, model, baseUrl, consensus, verifyModel, fallbackModel, streaming
-- `answer`: language, level, displayTime, showUsage
-- `display`: textPosition, output methods
-- `experimental`: enabled, predictive, highlight, cueAir, showWarnings
-- `stealth`: meetingPolicy, hideOnBlur
+- `provider`: preset, model, baseUrl, answerType, paraphrase, consensus, verifyModel, fallbackModel, fallbackProfile, streaming
+- `privacy`: crop, localOnly
+- `answer`: language, level, showUsage
+- `display`: tray, overlay, flash, led, brightness, flashMs, badgeMs, textMs, textPosition; `led.key`, `trayIcons` (answer count 2–9, LED/brightness 1–9)
+- `experimental`: enabled, predictive, highlight, cueAir, clipboardOnly, provenance, showWarnings
+- `stealth`: contentProtection, skipTaskbar, hideOnBlur, guard, meetingSafe, meetingPolicy, admin
 - `appearance`: theme, accent
-- `shortcut`, `panic`, `onboarded`
+- `storage`: history, errors, clearOnQuit; `updates.autoCheck`
+- `shortcut`, `free`, `mouse`, `panic`, `last.show`, `last.copy`, `language`, `onboarded`
 
 기타 저장소:
 

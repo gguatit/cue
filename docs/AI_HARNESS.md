@@ -321,14 +321,17 @@ sequenceDiagram
 
 라벨 비교는 대소문자·문장부호·원문자(① 등)를 정규화합니다.
 
-## 8. 대체 모델
+## 8. 대체 모델과 대체 프로필
 
-`answers_with_fallback`, `text_with_fallback`, `free_with_fallback`이 주 모델 실패 시 대체 모델을 한 번 시도합니다.
+`answers_with_fallback`, `text_with_fallback`, `free_with_fallback`이 주 모델 실패 시 대체 모델 또는 대체 프로필을 한 번 시도합니다.
 
-- 대체 모델은 설정의 `provider.fallbackModel`입니다.
-- `fallback_allowed(error)`가 허용한 오류에만 사용합니다.
-- 대체 모델도 실패하면 원래 오류를 반환합니다.
-- 대체 모델 사용량은 최종 사용량에 합산됩니다.
+- 같은 공급자 대체 모델은 설정의 `provider.fallbackModel`입니다.
+- 다른 공급자·로컬 대체 프로필은 `provider.fallbackProfile`(`preset`, `baseUrl`, `model`)입니다.
+- `fallback_allowed(error)`가 허용한 오류(네트워크·타임아웃·5xx·model_protocol)에만 사용합니다.
+- 같은 공급자 대체 모델이 허용되면 먼저 사용하고, 없거나 허용되지 않으면 대체 프로필을 사용합니다.
+- 로컬 대체 프로필은 루프백 주소와 빈 키 규칙을 따릅니다. `privacy.localOnly`가 켜져 있으면 비루프백 대체 프로필을 사용하지 않습니다.
+- 대체 모델·프로필도 실패하면 원래 오류를 반환합니다.
+- 대체 사용량은 최종 사용량에 합산되고, 실제 대체가 사용된 경우 `fallback: true`로 표시됩니다.
 
 ## 9. 스트리밍
 
@@ -359,6 +362,8 @@ sequenceDiagram
 
 `Usage`는 `Option<u64>` 필드를 가지며, 없는 값은 UI에서 `—`로 표시됩니다. 재시도·교정·패러프레이즈·교차 검증 사용량은 `merge_usage`/`flatten_usage`로 합산합니다.
 
+`src/lib/modelCapabilities.ts`는 `preset | baseUrl | model` 키로 비전 검사 결과와 확인 시각을 localStorage `cue-model-capabilities`에 저장합니다. 연결 테스트와 실제 답변 성공이 기록되며, 30일이 지나면 오래된 결과로 표시합니다.
+
 ## 11. 텍스트 정리
 
 `sanitize_text`:
@@ -383,6 +388,8 @@ sequenceDiagram
 - API 키는 Windows 자격증명 관리자에만 저장합니다.
 - 로그·설정 내보내기·프로필에 키를 포함하지 않습니다.
 - `extraJson`은 예약 키를 덮어쓸 수 없습니다.
+- `privacy.localOnly`가 켜져 있으면 Custom 루프백 주소를 제외한 모든 AI 요청·연결 테스트·모델 목록 요청을 `local_only` 오류로 차단합니다.
+- 대체 프로필도 같은 URL·키 검증을 따르며, 로컬 전용 모드에서는 루프백 대체 프로필만 허용합니다.
 
 ## 13. 한계
 

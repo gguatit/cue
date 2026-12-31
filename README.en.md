@@ -15,6 +15,8 @@ Created by **kalpha (Choi Jaeyoung)** · GitHub [@gguatit](https://github.com/gg
 >
 > **The author and distributor do not control how or why Cue is used, and accept no responsibility for any rule violation, voided exam, discipline, eligibility restriction, revoked qualification or degree, criminal penalty, civil damages, or legal dispute arising from its use.**
 >
+> **The author built Cue for research and has used it only as a personal assistant and for quiz practice—never in real exams. If you use it in an exam, you bear the full consequences.**
+>
 > **Check the latest rules of your exam before using Cue. Use it only where permitted. Whether you use Cue and what happens as a result is entirely your own responsibility. The author and distributor will not take responsibility for your violations.**
 
 ## Contents
@@ -89,18 +91,21 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Free mode**: hold the answer hotkey and click a different mouse button to explain, summarize, or translate code, text, or diagrams near the cursor. The instruction is configurable.
 - **Cross-check**: a second model from the same provider verifies multiple-choice answers. Cue shows whether they matched and lists both answers when they differ.
 - **Fallback model**: if the primary model fails, Cue tries the configured fallback once.
+- **Fallback profile**: if the primary provider fails with a network, timeout, 5xx, or protocol error, Cue tries the configured different provider/model profile once. Local fallback profiles follow loopback and empty-key rules, and local-only mode does not use non-loopback fallback profiles.
 - **Descriptive streaming**: SSE text is paced against the backlog so it appears smoothly. Can be disabled in Settings → AI.
+- **Model check and timings**: caches the vision connection result per model (marked stale after 30 days) and records capture, request, first-token, and total time plus fallback usage in the last request and history.
 - **Auto-fit panel**: the overlay starts small and grows with the answer's line count. It updates every 80 ms while streaming, expands to 70% of the monitor height (50% for cursor-adjacent answers), and scrolls once the content exceeds that.
 - **Token usage**: provider-reported input, output, and total tokens appear in the last-request card and history. Can be disabled in Settings → AI.
 - **Answer history**: recent answers and a persistent error log are stored locally.
 - **Panic clear**: `Ctrl+Alt+Shift+X` (configurable) immediately clears the answer.
+- **Last-answer shortcuts**: optionally set global shortcuts to show or copy the last answer. Both are empty by default.
 
 ### Answer output
 
 - **Overlay**: near the cursor or at center, four corners, or below the camera. Click-through and capture-protected.
 - **Disguised tray icon**: an icon that looks like a system tray icon.
 - **Full-screen flash**: a brief flash that can show multiple answers.
-- **Keyboard LEDs**: Caps/Num/Scroll blinks (1 = A … 5 = E).
+- **Keyboard LEDs**: Caps/Num/Scroll blinks (1 = A … 9 = I, A–I/1–9/①–⑨).
 - **Screen brightness**: DDC/CI brightness blinks, with gamma fallback.
 - **Multiple answers**: overlay and flash show every answer; tray, LEDs, and brightness use the first.
 - **Meeting safe mode**: when Zoom/Teams/Webex/Meet or screen sharing/remote apps are detected, screen-based output is hidden and only LEDs/brightness remain.
@@ -114,6 +119,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Anthropic**: Messages API.
 - **Custom**: HTTPS or loopback HTTP OpenAI-compatible base URL.
 - **Local AI**: choose Ollama (11434) or LM Studio (1234) from the Local AI section. Loopback endpoints need no API key; select a vision-capable model.
+- **Local-only mode**: blocks all AI requests, connection tests, and model-list requests except loopback Custom endpoints (Ollama, LM Studio, etc.). Enable in Settings → AI.
 - **Model helper**: list models, run a connection test with a vision check, and run a five-second live test.
 
 ### Stealth and protection
@@ -154,7 +160,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 
 - **Automatic update check**: checks signed GitHub Releases. Auto-check can be disabled; installation starts only after user confirmation.
 - **perMachine install**: one UAC prompt is required.
-- **Korean/English UI**: Korean is the default.
+- **Five-language UI**: Korean, English, Japanese, Simplified Chinese, and Russian. Korean is the default.
 - **Lazy loading**: settings tabs and overlay are split into lazy chunks.
 
 ## Quick start
@@ -245,7 +251,7 @@ Press `Ctrl+Alt+Shift+X` (configurable) to clear the answer immediately. If it c
 | Overlay | All | Click-through, six positions, streaming text |
 | Tray | First | Disguised as a system icon |
 | Flash | All | Brief full-screen display |
-| Keyboard LEDs | First | Caps/Num/Scroll, 1=A … 5=E |
+| Keyboard LEDs | First | Caps/Num/Scroll, 1=A … 9=I |
 | Brightness | First | DDC/CI, gamma fallback |
 
 Display duration is set in Settings → Display. Overlay badge and text sizes use the target monitor's DPI.
@@ -360,7 +366,7 @@ Never put the signing key or password in the repository, logs, or settings expor
 
 - Update endpoint: `https://github.com/gguatit/cue/releases/latest/download/latest.json` (fixed HTTPS).
 - `latest.json` must be UTF-8 without BOM.
-- The installer is perMachine NSIS with the WebView2 offline runtime (about 302 MB).
+- The installer is perMachine NSIS with the WebView2 offline runtime (about 303 MB).
 - Updates run NSIS `/P /UPDATE /R` only after user confirmation.
 - Draft/prerelease versions are not exposed by `/releases/latest`.
 - Update checks and downloads use `Cache-Control` / `Pragma: no-cache`.

@@ -12,7 +12,7 @@ Cue는 Windows 10/11 x64에서 동작하는 시험 보조 앱입니다. 이 문�
 | 기능 제안 | 범위에 맞는 개선 | 먼저 [OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md)와 [IDEAS.md](docs/IDEAS.md)를 확인합니다 |
 | 문서 수정 | README·가이드·오탈자 | 작은 PR도 환영합니다 |
 | 코드 기여 | 버그 수정·테스트·최적화 | 아래 개발·검증 규칙을 따릅니다 |
-| 번역 | 영어·한국어 문서 | 원문의 경고와 제한을 약화하지 않습니다 |
+| 번역 | README 5개 언어·UI 5개 언어 | 원문의 경고와 제한을 약화하지 않으며, 새 영어 UI 문자열은 `ja`·`zh-CN`·`ru` 사전에도 추가합니다 |
 
 이슈와 PR은 누구나 열 수 있습니다. 저장소에 직접 푸시할 권한은 없으며, PR은 포크에서 만들어 주세요.
 
@@ -57,8 +57,8 @@ npm run tauri dev
 ## 코드 규칙
 
 - TypeScript는 세미콜론 없이, 작은따옴표, 2칸 들여쓰기를 사용합니다.
-- 사용자에게 보이는 문자열은 `t('English', '한국어')`를 거칩니다.
-- 새 오류 코드는 `src/i18n.ts::ERRORS`에 en/ko 쌍으로 추가합니다.
+- 사용자에게 보이는 문자열은 `t('English', '한국어')` / `useT()`를 거치며, UI 언어는 ko/en/ja/zh-CN/ru입니다. 새 영어 문자열은 `src/locales/{ja,zh-CN,ru}.ts`에도 추가합니다.
+- 새 오류 코드는 `src/i18n.ts::ERRORS`에 en/ko 쌍으로 추가하고 `src/locales/{ja,zh-CN,ru}.ts` 번역도 함께 추가합니다.
 - 새 설정은 `defaults`, `mergeSettings`, `version`, `settings.test.ts`를 함께 갱신합니다.
 - 새 invoke 커맨드는 `commands.rs` 구현 → `main.rs` 등록 → `src/lib/tauri.ts` 래퍼 순서로 추가합니다.
 - 새 JavaScript 의존성은 원칙적으로 추가하지 않습니다. 필요한 경우 이슈에서 먼저 합의합니다.
