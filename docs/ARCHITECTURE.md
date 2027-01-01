@@ -164,9 +164,9 @@ Developer 탭은 설정 → **Developer**에 항상 보이지만 내용은 개�
 | 유지보수 | 기존 Cue 액션 재사용(런타임 재적용, 입력 훅 재연결, 임시 파일 정리, capability 캐시/기록/오류/프로필/설정 초기화), 파괴적 작업은 확인 |
 
 - 트레이스 항목은 `kind`(`generate`/`stream`/`models`), `method`, 쿼리 제거 URL, 허용 목록 헤더(비밀 값 `<redacted>`), 마스킹된 요청/응답 본문, 상태·오류·지연·`imageIncluded`를 가집니다. 재시도·교정·검증·대체·스트리밍·모델 목록·연결 테스트가 모두 기록됩니다.
-- `set_options`/`clear`는 generation을 올려 진행 중 요청이 비운 트레이스를 다시 채우지 못하게 합니다. OFF로 바뀌면 항목을 비우고, 스크린샷 OFF로 바뀌면 기존 본문의 이미지도 제거합니다.
+- `clear()`와 `set_options(false)`가 generation을 올리고 항목을 비워 진행 중 요청이 비운 트레이스를 다시 채우지 못하게 합니다. `set_options(false)`는 OFF 전환 시 항목을 비우고, `set_options(true, ...)`는 generation을 올리지 않고 상한 적용과 스크린샷 OFF 시 기존 본문의 이미지 제거만 합니다.
 - `startup.ts`가 effective `(enabled, includeScreenshots, maxEntries)` 변경 시에만 `devTraceSetOptions`를 호출하며 오버레이 웹뷰에서는 생략합니다. 패닉 클리어와 종료 시 트레이스를 비웁니다.
-- 기본 상한: 항목 30개(5~100), 본문 64KiB(스크린샷 포함 시 2MiB), 스크린샷 항목 5개, 전체 8MiB. 트레이스는 디스크·localStorage·프로필·설정 내보내기에 저장되지 않으며, UI의 복사/내보내기는 이미지 데이터를 제거합니다.
+- 기본 상한: 항목 30개(5~100), 본문 64KiB(스크린샷 포함 시 2MiB), 스크린샷이 포함된 항목만 5개, 전체 8MiB. 트레이스는 디스크·localStorage·프로필·설정 내보내기에 저장되지 않으며, UI의 복사/내보내기는 이미지 데이터를 제거합니다.
 - 요청 미리보기·진단·트레이스 모두 API 키를 반환하지 않습니다. 진단은 메타데이터 허용 목록(키, `extraJson`, 답변 본문, 토큰, Cue Air URL 제외)만 복사합니다.
 
 ## 6. 출력 파이프라인

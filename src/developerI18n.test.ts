@@ -5,25 +5,29 @@ import ru from './locales/ru'
 import developerTab from './views/settings/DeveloperTab.tsx?raw'
 import settingsHome from './views/settings/SettingsHome.tsx?raw'
 import appTab from './views/settings/AppTab.tsx?raw'
-import jsonEditor from './components/JsonEditor.tsx?raw'
-import jsonEditorView from './components/JsonEditorView.tsx?raw'
 import warningCallout from './components/WarningCallout.tsx?raw'
 
-const developerSections = import.meta.glob('./views/settings/developer/*.tsx', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>
+const developerSections = import.meta.glob(
+  ['./views/settings/developer/*.ts', './views/settings/developer/*.tsx'],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>
 
-const SOURCES = [
-  ...Object.entries(developerSections)
+const jsonEditorFiles = import.meta.glob(
+  ['./components/JsonEditor*.ts', './components/JsonEditor*.tsx'],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>
+
+const globbedSources = [developerSections, jsonEditorFiles].flatMap((group) =>
+  Object.entries(group)
     .filter(([file]) => !file.includes('.test.'))
     .map(([file, source]) => [file, source] as const),
+)
+
+const SOURCES = [
+  ...globbedSources,
   ['DeveloperTab.tsx', developerTab] as const,
   ['SettingsHome.tsx', settingsHome] as const,
   ['AppTab.tsx', appTab] as const,
-  ['JsonEditor.tsx', jsonEditor] as const,
-  ['JsonEditorView.tsx', jsonEditorView] as const,
   ['WarningCallout.tsx', warningCallout] as const,
 ]
 

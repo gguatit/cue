@@ -296,7 +296,7 @@ Cue는 OpenAI식 `role: "system"` 메시지를 따로 보내지 않습니다. **
   - `choice_highlight`: `SCREENSHOT_RULES` + `{"answers":["X"],"box":[...]}` 전용 계약/규칙.
   - `text`/`free`: `SCREENSHOT_RULES` + 플레인 텍스트 출력 규칙.
   - `paraphrase`: 고정 footer `Reply with only the rewritten answer.`
-  - `repair`: 편집 가능한 기본 템플릿이 없고 고정 문장 `Reply with ONLY the JSON object as instructed.`만 적용됩니다.
+  - `repair`: 기본 제공 기본 템플릿은 비어 있고(`dev_prompt_defaults`도 빈 문자열), 사용자 오버라이드 템플릿이 있으면 `{raw}`를 치환(없으면 `Original response:` 보강)한 뒤 고정 문장 `Reply with ONLY the JSON object as instructed.`를 항상 붙입니다.
 - 기본 템플릿 + 고정 footer는 오버라이드가 없을 때의 기존 기본 프롬프트와 바이트 단위로 같습니다. `dev_prompt_defaults`는 편집 가능한 기본 템플릿만 반환하고 `repair`는 빈 문자열입니다.
 - 플레이스홀더는 요청마다 **한 번만** 치환하고 사용자 값/스크린샷 안의 중괄호는 재해석하지 않습니다.
   - `choice`/`choice_highlight`: `{cx}`, `{cy}`, `{w}`, `{h}`
@@ -453,8 +453,8 @@ sequenceDiagram
 - 공급자마다 토큰 필드·스트리밍 형식·오류 본문이 다릅니다.
 - 하드웨어 캡처 장치는 `WDA_EXCLUDEFROMCAPTURE`의 적용을 받지 않습니다.
 - 서술형은 오버레이 전용이고 클릭 통과이므로 매우 긴 글은 잘릴 수 있습니다.
-- 트레이스 마스킹은 비밀 패턴(`sk-`, `AIza`, `Bearer`, `key=`, `token=` 등)을 포함해 보수적으로 동작하므로 정상 본문 일부가 `<redacted>`/`<image omitted>`로 바뀔 수 있습니다. 8바이트 미만의 비밀은 패턴 마스킹에만 의존하고, URL 경로/userinfo는 비밀이 일치하지 않으면 유지됩니다. 봉투(escape layer)와 중첩 JSON은 방어 깊이(4단계) 한도 안에서만 스크럽합니다.
-- 원시 트레이스는 메모리 전용이므로 앱을 종료하면 사라지고, 스크린샷 포함 모드에서는 본문 상한이 커지고 항목 수가 5개로 제한됩니다.
+- 트레이스 마스킹은 비밀 패턴(`sk-`, `AIza`, `Bearer`, `key=`, `token=` 등)을 포함해 보수적으로 동작하므로 정상 본문 일부가 `<redacted>`/`<image omitted>`로 바뀔 수 있습니다. UTF-8 바이트 길이 8 미만(`s.len() < 8`)의 비밀은 패턴 마스킹에만 의존하고, URL 경로/userinfo는 비밀이 일치하지 않으면 유지됩니다. 봉투(escape layer)와 중첩 JSON은 방어 깊이(4단계) 한도 안에서만 스크럽합니다.
+- 원시 트레이스는 메모리 전용이므로 앱을 종료하면 사라지고, 스크린샷 포함 모드에서는 본문 상한이 2MiB로 커지며 스크린샷이 포함된 항목만 최대 5개로 제한됩니다(텍스트 항목은 전체 항목 상한을 따로 적용받습니다).
 
 ## 14. 코드 맵
 
@@ -501,11 +501,11 @@ sequenceDiagram
 ### 원시 트레이스 (`trace.rs`)
 
 - `AppState.ai_trace`의 프로세스 메모리 링 버퍼입니다. 디스크·localStorage·프로필·설정 내보내기에 저장하지 않고 서버 업로드·텔레메트리도 없습니다. 기본 OFF이며 OFF일 때는 수집·할당 자체를 하지 않습니다.
-- 트레이스 OFF, 개발자 모드 OFF, 패닉 클리어, 앱 종료 시 비웁니다. `set_options`/`clear`는 generation을 올리고, 진행 중 요청의 `TraceAttempt`는 generation이 다르면 결과를 버립니다.
-- 상한: 기본 항목 30개(5~100), 일반 본문 64KiB, 스크린샷 포함 시 본문 2MiB, 스크린샷 항목 최대 5개, 전체 8MiB. 삽입 후 오래된 항목부터 제거해 상한을 유지하고 스냅샷은 최신 항목부터 반환합니다.
+- 트레이스 OFF, 개발자 모드 OFF, 패닉 클리어, 앱 종료 시 비웁니다. `clear()`와 `set_options(false)`는 항목을 비우고 generation을 올려, 진행 중 요청의 `TraceAttempt`가 generation 불일치로 결과를 버리게 합니다. `set_options(true, ...)`는 generation을 올리지 않고 상한 적용과 스크린샷 OFF 시 기존 이미지 제거만 합니다.
+- 상한: 기본 항목 30개(5~100), 일반 본문 64KiB, 스크린샷 포함 시 본문 2MiB, 스크린샷이 포함된 항목만 최대 5개, 전체 8MiB. 삽입 후 오래된 항목부터 제거해 상한을 유지하고 스냅샷은 최신 항목부터 반환합니다.
 - 마스킹:
   - URL은 쿼리 전체를 제거하고, 헤더는 허용 목록(`content-type`, `accept`, `anthropic-version`, `user-agent`, `authorization`, `x-api-key`, `x-goog-api-key`, `x-opencode-session`)만 저장하며 auth/session 값은 `<redacted>`입니다.
-  - 비밀 값은 8자 이상이면 정확히 일치하는 부분을 치환하고, `Bearer ...`, `sk-...`, `AIza...`, `key=...`, `token=...` 패턴도 마스킹합니다.
+  - 비밀 값은 UTF-8 바이트 길이 8 이상(`s.len() >= 8`)이면 정확히 일치하는 부분을 치환하고, `Bearer ...`, `sk-...`, `AIza...`, `key=...`, `token=...` 패턴도 마스킹합니다.
   - 요청/응답 본문과 오류는 마스킹 **후에** 상한으로 절단합니다.
   - 스크린샷 포함이 OFF면 `data:image/...`, Anthropic `source.data`, Google `inline_data.data` 등 이미지 데이터를 `<image omitted>`으로 치환하고 제거 후 절단합니다. 옵션을 OFF로 바꾸면 기존 항목의 이미지도 즉시 제거합니다.
 - 기록 범위: `kind`는 `generate`(비스트림 생성), `stream`(SSE), `models`(모델 목록 GET)입니다. 각 `post_once`/`post_stream_once` 시도(재시도·프로토콜 후보 포함)는 별도 항목이며 성공·HTTP 오류·파싱 실패·네트워크/타임아웃·빈 응답/비SSE 본문을 모두 남깁니다. 검증 모델, 같은 공급자 대체 모델, 대체 프로필, 교정, 패러프레이즈, 스트리밍 실패 후 비스트림, 연결 테스트, 모델 목록이 자동 기록됩니다.

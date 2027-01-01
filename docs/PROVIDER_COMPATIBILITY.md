@@ -4,12 +4,12 @@ Cue는 아래 API 형식을 공급자별 분기(`api_for`, `build_body`, `extrac
 
 | 공급자 | 프로토콜 | 기본 주소 | 인증 | 비전 | 스트리밍 | 비고 |
 |---|---|---|---|---|---|---|
-| OpenCode Zen | Chat/Anthropic/Google/Responses | 고정 | Bearer | 모델에 따름 | 서술형 지원 | OpenCode 플랜 제한 |
-| OpenCode Go | Chat/Anthropic/Google/Responses | 고정 | Bearer | 모델에 따름 | 서술형 지원 | 모델별 라우팅 |
-| OpenAI | Chat/Responses | 고정 | Bearer | 모델에 따름 | 서술형 지원 | 공식 엔드포인트만 |
-| Google | Gemini generateContent | 고정 | API 키 | 모델에 따름 | 서술형 지원 | 네이티브 형식 |
-| Anthropic | Messages | 고정 | x-api-key | 모델에 따름 | 서술형 지원 | temperature 미전송 |
-| Custom | OpenAI Chat | 사용자 입력 | Bearer 또는 없음 | 모델에 따름 | 서술형 지원 | HTTPS/루프백만 |
+| OpenCode Zen | 모델명 기반 네이티브 라우팅(Chat/Anthropic/Google/Responses) | 고정 | Bearer (+ Anthropic 라우팅 시 `anthropic-version`) | 모델에 따름 | 서술형 지원 | `api_for`가 모델명으로 라우팅하고 `protocol_candidates`가 후보 프로토콜을 순차 시도. OpenCode 플랜 제한 |
+| OpenCode Go | 모델명 기반 네이티브 라우팅(Chat/Anthropic/Google/Responses) | 고정 | Bearer (+ Anthropic 라우팅 시 `anthropic-version`) | 모델에 따름 | 서술형 지원 | `api_for`가 모델명으로 라우팅(`claude-`/`qwen3.`/`minimax-m3`→Anthropic, `gemini-`→Google, `gpt-`/`grok-`/`muse-`→Responses, 그 외 Chat). `x-opencode-session`/`user-agent` 헤더 추가, 후보 프로토콜 순차 시도 |
+| OpenAI | OpenAI Chat | 고정 | Bearer | 모델에 따름 | 서술형 지원 | 공식 엔드포인트만. 내장 OpenAI 프리셋은 항상 Chat(Responses는 OpenCode 계열 모델 또는 Custom 오버라이드에서만 사용) |
+| Google | OpenAI Chat (OpenAI 호환 경로) | 고정 (`.../v1beta/openai`) | Bearer | 모델에 따름 | 서술형 지원 | 내장 프리셋은 Chat(`/chat/completions`) 사용. 모델 목록만 네이티브 `/v1beta/models` |
+| Anthropic | OpenAI Chat (OpenAI 호환 경로) | 고정 | `x-api-key` + `anthropic-version: 2023-06-01` | 모델에 따름 | 서술형 지원 | 내장 프리셋은 Chat 본문(`temperature: 0`)과 Anthropic 헤더 사용. 네이티브 Messages 경로/본문은 Custom 프로토콜 오버라이드에서만 사용 |
+| Custom | OpenAI Chat(`auto`) / 프로토콜 오버라이드 | 사용자 입력 | Bearer 또는 없음(루프백) | 모델에 따름 | 서술형 지원 | HTTPS/루프백만. `auto` 기본은 Chat, Custom만 `chat`/`responses`/`anthropic`/`google` 선택 가능 |
 | Ollama | OpenAI Chat | http://127.0.0.1:11434/v1 | 없음 | 모델에 따름 | 서술형 지원 | base64 이미지 |
 | LM Studio | OpenAI Chat | http://127.0.0.1:1234/v1 | 없음 | 모델에 따름 | 서술형 지원 | 비전 모델 필요 |
 
@@ -19,7 +19,7 @@ Developer 탭의 프로토콜 오버라이드(`auto | chat | responses | anthrop
 
 | 오버라이드 | Custom 직접 경로 | 헤더/인증 | 스트리밍 | 비고 |
 |---|---|---|---|---|
-| `auto` | Custom은 Chat (`{base}/chat/completions`), 내장 프리셋은 모델/프리셋 라우팅 | 프리셋별 | 서술형·자유 모드 | 기본값. 내장 프리셋은 공식 게이트웨이 경로 유지 |
+| `auto` | Custom은 Chat (`{base}/chat/completions`), 내장 프리셋은 `api_for` 라우팅(OpenCode/Go는 모델별, 나머지는 Chat) | 프리셋별 | 서술형·자유 모드 | 기본값. 내장 프리셋은 공식 게이트웨이/엔드포인트 경로 유지 |
 | `chat` | `{base}/chat/completions` | 키 있을 때 `Authorization: Bearer` | `stream: true` | Chat 본문은 `temperature: 0` 포함. 공식 OpenAI 프리셋만 `stream_options.include_usage` 추가 |
 | `responses` | `{base}/responses` | 키 있을 때 `Authorization: Bearer` | `stream: true` | 네이티브 본문이라 `temperature` 미전송 |
 | `anthropic` | `{base}/messages` | 키 있을 때 `x-api-key`, 항상 `anthropic-version: 2023-06-01` | `stream: true` | 빈 루프백 키여도 `anthropic-version`은 전송, `temperature` 미전송 |
