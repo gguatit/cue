@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { MotionConfig, motion } from 'motion/react'
-import { FlaskConical, Info, Keyboard, Monitor, Settings, Shield, Sparkles } from 'lucide-react'
+import { Code2, FlaskConical, Info, Keyboard, Monitor, Settings, Shield, Sparkles } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useT } from '../../i18n'
 import { fade, layoutSpring } from '../../lib/motion'
@@ -10,11 +10,21 @@ const AboutTab = lazy(() => import('./AboutTab'))
 const AiTab = lazy(() => import('./AiTab'))
 const AppTab = lazy(() => import('./AppTab'))
 const DisplayTab = lazy(() => import('./ModeTab'))
+const DeveloperTab = lazy(() => import('./DeveloperTab'))
 const ExperimentalTab = lazy(() => import('./ExperimentalTab'))
 const InputTab = lazy(() => import('./InputTab'))
 const ProtectionTab = lazy(() => import('./SecurityTab'))
 
-const TABS = ['input', 'display', 'ai', 'protection', 'app', 'experimental', 'info'] as const
+export const TABS = [
+  'input',
+  'display',
+  'ai',
+  'protection',
+  'app',
+  'experimental',
+  'developer',
+  'info',
+] as const
 type Tab = (typeof TABS)[number]
 
 const LABELS: Record<Tab, [string, string]> = {
@@ -24,6 +34,7 @@ const LABELS: Record<Tab, [string, string]> = {
   protection: ['Protection', '보호'],
   app: ['App', '앱'],
   experimental: ['Lab', '실험실'],
+  developer: ['Developer', '개발자'],
   info: ['Info', '정보'],
 }
 
@@ -52,6 +63,10 @@ const DESCRIPTIONS: Record<Tab, [string, string]> = {
     'Features being tested before moving to normal tabs.',
     '실사용 검증 후 정식 탭으로 옮기는 기능입니다.',
   ],
+  developer: [
+    'Inspect requests and edit raw settings for debugging.',
+    '디버깅을 위해 요청을 살펴보고 원시 설정을 편집합니다.',
+  ],
   info: [
     'Help, test shortcut, updates, and license.',
     '도움말, 테스트 바로가기, 업데이트, 라이선스를 확인합니다.',
@@ -65,6 +80,7 @@ const ICONS: Record<Tab, LucideIcon> = {
   protection: Shield,
   app: Settings,
   experimental: FlaskConical,
+  developer: Code2,
   info: Info,
 }
 
@@ -87,7 +103,10 @@ export default function SettingsHome() {
             <div className="text-xs leading-tight text-ink-3">Settings</div>
           </div>
         </div>
-        <nav className="space-y-0.5" aria-label={t('Settings sections', '설정 섹션')}>
+        <nav
+          className="min-h-0 flex-1 space-y-0.5 overflow-y-auto"
+          aria-label={t('Settings sections', '설정 섹션')}
+        >
           {TABS.map((id) => {
             const Icon = ICONS[id]
             const active = activeTab === id
@@ -121,14 +140,18 @@ export default function SettingsHome() {
             )
           })}
         </nav>
-        <div className="mt-auto space-y-1 px-2 pt-4 text-xs text-ink-3 max-[760px]:px-0 max-[760px]:text-center">
+        <div className="mt-auto shrink-0 space-y-1 px-2 pt-4 text-xs text-ink-3 max-[760px]:px-0 max-[760px]:text-center">
           <div>{t('Changes are saved automatically.', '변경 사항은 자동 저장됩니다.')}</div>
           <div>{t('Apply failures are written to the error log.', '적용 실패는 오류 기록에 남습니다.')}</div>
           <div>v{__APP_VERSION__}</div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[760px] px-8 py-7 max-[760px]:px-5 max-[760px]:py-5">
+        <div
+          className={`mx-auto w-full ${
+            activeTab === 'developer' ? 'max-w-[1080px]' : 'max-w-[760px]'
+          } px-8 py-7 max-[760px]:px-5 max-[760px]:py-5`}
+        >
           <header className="mb-7">
             <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-ink">
               {t(...LABELS[activeTab])}
@@ -164,6 +187,7 @@ export default function SettingsHome() {
               {activeTab === 'protection' && <ProtectionTab />}
               {activeTab === 'app' && <AppTab />}
               {activeTab === 'experimental' && <ExperimentalTab />}
+              {activeTab === 'developer' && <DeveloperTab />}
               {activeTab === 'info' && <AboutTab />}
 
             </Suspense>
