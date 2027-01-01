@@ -244,7 +244,7 @@ export const ja: SiteCopy = {
     terms: '利用規約',
     legalRisk: '法的リスク案内',
     security: 'セキュリティポリシー',
-    copyright: '© 2026 kalpha (최재영). PolyForm Noncommercial 1.0.0. Cueは試験規則違反に使用してはなりません。',
+    copyright: '© 2027 kalpha (최재영). PolyForm Noncommercial 1.0.0. Cueは試験規則違反に使用してはなりません。',
     noCookies: 'このサイトはCookie・分析ツールを使用しません。',
   },
   legal: {
@@ -256,7 +256,7 @@ export const ja: SiteCopy = {
     nav: { privacy: 'プライバシー', terms: '規約', legal: '法的リスク' },
     back: '← Cue ホームへ',
     updated: '最終更新：2026年12月27日',
-    footer: '© 2026 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
+    footer: '© 2027 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {

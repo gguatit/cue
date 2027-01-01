@@ -20,7 +20,7 @@
     "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "publisher": "kalpha",
-    "copyright": "© 2026 kalpha",
+    "copyright": "© 2027 kalpha",
     "windows": {
       "webviewInstallMode": {
         "type": "offlineInstaller"

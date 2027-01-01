@@ -244,7 +244,7 @@ export const ru: SiteCopy = {
     terms: 'Условия использования',
     legalRisk: 'Правовые риски',
     security: 'Политика безопасности',
-    copyright: '© 2026 kalpha (최재영). PolyForm Noncommercial 1.0.0. Cue нельзя использовать для нарушения правил экзамена.',
+    copyright: '© 2027 kalpha (최재영). PolyForm Noncommercial 1.0.0. Cue нельзя использовать для нарушения правил экзамена.',
     noCookies: 'Этот сайт не использует cookie и аналитику.',
   },
   legal: {
@@ -256,7 +256,7 @@ export const ru: SiteCopy = {
     nav: { privacy: 'Приватность', terms: 'Условия', legal: 'Правовые риски' },
     back: '← На главную Cue',
     updated: 'Последнее обновление: 27 декабря 2026 г.',
-    footer: '© 2026 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
+    footer: '© 2027 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {

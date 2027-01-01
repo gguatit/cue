@@ -244,7 +244,7 @@ export const en: SiteCopy = {
     terms: 'Terms of use',
     legalRisk: 'Legal risk notes',
     security: 'Security policy',
-    copyright: '© 2026 kalpha (Jae-young Choi). PolyForm Noncommercial 1.0.0. Cue must not be used to violate exam rules.',
+    copyright: '© 2027 kalpha (Jae-young Choi). PolyForm Noncommercial 1.0.0. Cue must not be used to violate exam rules.',
     noCookies: 'This site uses no cookies or analytics.',
   },
   legal: {
@@ -256,7 +256,7 @@ export const en: SiteCopy = {
     nav: { privacy: 'Privacy', terms: 'Terms', legal: 'Legal risk' },
     back: '← Back to Cue home',
     updated: 'Last updated: December 27, 2026',
-    footer: '© 2026 kalpha (Jae-young Choi) · PolyForm Noncommercial 1.0.0',
+    footer: '© 2027 kalpha (Jae-young Choi) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {

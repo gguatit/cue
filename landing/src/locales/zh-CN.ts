@@ -241,7 +241,7 @@ export const zhCN: SiteCopy = {
     terms: '使用条款',
     legalRisk: '法律风险说明',
     security: '安全策略',
-    copyright: '© 2026 kalpha (최재영). PolyForm Noncommercial 1.0.0. 不得将 Cue 用于违反考试规则的行为。',
+    copyright: '© 2027 kalpha (최재영). PolyForm Noncommercial 1.0.0. 不得将 Cue 用于违反考试规则的行为。',
     noCookies: '本站不使用 Cookie 或分析工具。',
   },
   legal: {
@@ -253,7 +253,7 @@ export const zhCN: SiteCopy = {
     nav: { privacy: '隐私', terms: '条款', legal: '法律风险' },
     back: '← 返回 Cue 首页',
     updated: '最后更新：2026年12月27日',
-    footer: '© 2026 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
+    footer: '© 2027 kalpha (최재영) · PolyForm Noncommercial 1.0.0',
     testLab: 'Cue Test Lab',
     privacy: [
       {
