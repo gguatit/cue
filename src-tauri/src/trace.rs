@@ -570,11 +570,14 @@ fn skip_balanced_value(text: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn find_object_string_field_span(
+fn find_object_string_field_matching<F>(
     text: &str,
     open: usize,
-    field: &str,
-) -> Option<(usize, usize)> {
+    mut matches_field: F,
+) -> Option<(usize, usize)>
+where
+    F: FnMut(&str, &str) -> bool,
+{
     let bytes = text.as_bytes();
     let mut i = skip_ws(bytes, open.checked_add(1)?);
     while i < bytes.len() {
@@ -607,7 +610,7 @@ fn find_object_string_field_span(
             Some(b'"') | Some(b'\'') => {
                 let (value_start, value_end, value_token_end, _) =
                     scan_quoted_token(text, i)?;
-                if key == field {
+                if matches_field(&key, &text[value_start..value_end]) {
                     return Some((value_start, value_end));
                 }
                 i = skip_ws(bytes, value_token_end);
@@ -641,6 +644,33 @@ fn find_object_string_field_span(
         }
     }
     None
+}
+
+fn find_object_string_field_span(
+    text: &str,
+    open: usize,
+    field: &str,
+) -> Option<(usize, usize)> {
+    find_object_string_field_matching(text, open, |key, _| key == field)
+}
+
+fn decode_short_json_string(raw: &str) -> String {
+    if raw.len() <= 128 && raw.as_bytes().contains(&b'\\') {
+        decode_json_escapes(raw)
+    } else {
+        raw.to_string()
+    }
+}
+
+fn object_has_image_media_type(text: &str, open: usize) -> bool {
+    find_object_string_field_matching(text, open, |key, raw_value| {
+        matches!(key, "media_type" | "mime_type" | "mimeType" | "mediaType")
+            && decode_short_json_string(raw_value)
+                .trim()
+                .to_ascii_lowercase()
+                .starts_with("image/")
+    })
+    .is_some()
 }
 
 fn image_payload_spans(text: &str) -> Vec<(usize, usize)> {
@@ -691,8 +721,10 @@ fn image_payload_spans(text: &str) -> Vec<(usize, usize)> {
         j = skip_ws(bytes, j + 1);
         if bytes.get(j) == Some(&b'{') {
             if matches!(key.as_str(), "source" | "inline_data" | "inlineData") {
-                if let Some(span) = find_object_string_field_span(text, j, "data") {
-                    spans.push(span);
+                if object_has_image_media_type(text, j) {
+                    if let Some(span) = find_object_string_field_span(text, j, "data") {
+                        spans.push(span);
+                    }
                 }
             } else if key == "image_url" {
                 if let Some((value_start, value_end)) =
@@ -742,10 +774,15 @@ fn redact_text_preserving_image_payloads(text: &str, secret: Option<&str>) -> St
             continue;
         }
         masked.push_str(&text[last..start]);
-        let mut token = format!("CUEIMAGEPROTECTED{index}TOKEN");
-        while text.contains(&token) || secret.is_some_and(|s| token.contains(s)) {
-            token.push('X');
-        }
+        let mut id = index;
+        let token = loop {
+            // 7 ASCII bytes: shorter than the 8-byte minimum secret length.
+            let candidate = format!("#{:05x}#", id & 0x000f_ffff);
+            if !text.contains(&candidate) {
+                break candidate;
+            }
+            id = id.wrapping_add(1);
+        };
         masked.push_str(&token);
         protected.push((token, &text[start..end]));
         last = end;
@@ -2196,7 +2233,7 @@ mod tests {
                 "source": {"type": "base64", "media_type": "image/png", "data": base64}
             },
             "google": {"inline_data": {"mime_type": "image/png", "data": base64}},
-            "googleCamel": {"inlineData": {"data": base64}}
+            "googleCamel": {"inlineData": {"mimeType": "image/png", "data": base64}}
         })
         .to_string();
         let response_body = serde_json::json!({
@@ -2249,6 +2286,90 @@ mod tests {
         assert!(rsp.contains("<image omitted>"));
         assert!(!rsp.contains(base64));
         assert!(!rsp.contains(&uri));
+    }
+
+    #[test]
+    fn screenshots_enabled_require_image_evidence_to_protect_data_fields() {
+        let exact = "EXACT-SECRET-SENTINEL-123456";
+        let image_b64 = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphAIzaQUJD";
+        let body = format!(
+            concat!(
+                "{{",
+                "\"secretSource\":{{\"type\":\"base64\",\"data\":\"{exact}\"}},",
+                "\"patternSource\":{{\"data\":\"sk-live-abc123SENTINEL\"}},",
+                "\"inlineNoMime\":{{\"data\":\"AIzaNotAnImageSENTINEL\"}},",
+                "\"inlineWrongMime\":{{\"mime_type\":\"application/json\",\"data\":\"{exact}\"}},",
+                "\"inlineCamelWrongMime\":{{\"mimeType\":\"text/plain\",\"data\":\"AIzaTextPlainSENTINEL\"}},",
+                "\"validImage\":{{\"source\":{{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"{image_b64}\"}}}}",
+                "}}"
+            ),
+            exact = exact,
+            image_b64 = image_b64
+        );
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        let mut request = req("generate", "custom", Some(body));
+        request.secret = Some(exact.to_string());
+        trace.record(
+            request,
+            outcome(Some(
+                format!(
+                    "{{\"source\":{{\"data\":\"{exact}\"}},\"inline_data\":{{\"data\":\"sk-live-response123\"}}}}"
+                ),
+            )),
+        );
+        let snap = trace.snapshot();
+        let entry = &snap.entries[0];
+        assert!(entry.image_included);
+        let rb = entry.request_body.as_deref().unwrap();
+        assert!(rb.contains(image_b64), "valid image payload lost: {rb}");
+        assert!(!rb.contains(exact), "exact secret leaked: {rb}");
+        assert!(!rb.contains("sk-live-abc123SENTINEL"), "pattern secret leaked: {rb}");
+        assert!(!rb.contains("AIzaNotAnImageSENTINEL"), "non-image AIza leaked: {rb}");
+        assert!(!rb.contains("AIzaTextPlainSENTINEL"), "text mime AIza leaked: {rb}");
+        assert!(rb.contains("<redacted>"));
+        let rsp = entry.response_body.as_deref().unwrap();
+        assert!(!rsp.contains(exact), "response exact secret leaked: {rsp}");
+        assert!(!rsp.contains("sk-live-response123"), "response pattern secret leaked: {rsp}");
+        assert!(rsp.contains("<redacted>"));
+        let serialized = serde_json::to_string(&snap).unwrap();
+        for leaked in [
+            exact,
+            "sk-live-abc123SENTINEL",
+            "AIzaNotAnImageSENTINEL",
+            "AIzaTextPlainSENTINEL",
+            "sk-live-response123",
+        ] {
+            assert!(!serialized.contains(leaked), "snapshot leaked {leaked}: {serialized}");
+        }
+    }
+
+    #[test]
+    fn placeholder_tokens_do_not_collide_with_secret_substrings() {
+        let secret = "CUEIMAGEPROTECTED";
+        assert!(secret.len() >= 8);
+        let image = "data:image/png;base64,QUJDREVGR0g=";
+        let body = format!("{{\"note\":\"{secret}\",\"image\":\"{image}\"}}");
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        let mut request = req("generate", "custom", Some(body));
+        request.secret = Some(secret.to_string());
+        trace.record(
+            request,
+            outcome(Some(
+                r#"{"source":{"media_type":"image/png","data":"QUJDREVGR0g="}}"#.into(),
+            )),
+        );
+        let snap = trace.snapshot();
+        let entry = &snap.entries[0];
+        assert!(entry.image_included);
+        let rb = entry.request_body.as_deref().unwrap();
+        assert!(rb.contains(image), "image payload lost: {rb}");
+        assert!(!rb.contains(secret), "secret leaked: {rb}");
+        assert!(rb.contains("<redacted>"));
+        let rsp = entry.response_body.as_deref().unwrap();
+        assert!(rsp.contains("QUJDREVGR0g="));
+        assert!(rsp.contains("image/png"));
     }
 
     #[test]
