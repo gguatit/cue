@@ -77,6 +77,26 @@ function placeholderHint(target: PromptTarget, t: Translate): string {
   }
 }
 
+export function effectiveProtocolOverride(
+  custom: boolean,
+  stored: ProtocolOverride,
+): ProtocolOverride {
+  return custom ? stored : 'auto'
+}
+
+export function promptClearedMessage(target: PromptTarget, t: Translate): string {
+  if (target === 'repair') {
+    return t(
+      'Repair override cleared; only the fixed rules apply.',
+      '응답 복구 재정의를 지웠습니다. 고정 규칙만 적용됩니다.',
+    )
+  }
+  return t(
+    'Prompt override cleared; the built-in prompt is used.',
+    '프롬프트 재정의를 지웠습니다. 기본 프롬프트를 사용합니다.',
+  )
+}
+
 function errorCode(error: unknown, fallback: string): string {
   return typeof error === 'string' && error ? error : fallback
 }
@@ -134,12 +154,21 @@ export function PromptProtocolView({
   const t = useT()
   const promptId = useId()
   const promptHintId = useId()
+  const promptLengthId = useId()
+  const promptEmptyId = useId()
+  const errorId = useId()
   const extraId = useId()
   const extraHintId = useId()
   const primaryHintId = useId()
   const fallbackHintId = useId()
   const storedOverride = promptOverrides[target].trim().length > 0
   const emptyDefault = defaults !== null && defaults[target].trim() === ''
+  const primaryValue = effectiveProtocolOverride(primaryCustom, protocolOverride)
+  const fallbackValue = effectiveProtocolOverride(fallbackCustom, fallbackProtocolOverride)
+  const promptDescribedBy = [promptHintId, promptLengthId, emptyDefault ? promptEmptyId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(' ')
+  const extraDescribedBy = [extraHintId, error ? errorId : null].filter(Boolean).join(' ')
 
   return (
     <Group>
@@ -159,7 +188,7 @@ export function PromptProtocolView({
             </label>
             <Select
               id={`${primaryHintId}-select`}
-              value={protocolOverride}
+              value={primaryValue}
               disabled={!primaryCustom}
               aria-describedby={primaryHintId}
               onChange={(event) => onProtocolChange(event.target.value as ProtocolOverride)}
@@ -182,7 +211,7 @@ export function PromptProtocolView({
             </label>
             <Select
               id={`${fallbackHintId}-select`}
-              value={fallbackProtocolOverride}
+              value={fallbackValue}
               disabled={!fallbackCustom}
               aria-describedby={fallbackHintId}
               onChange={(event) =>
@@ -226,19 +255,20 @@ export function PromptProtocolView({
               rows={12}
               spellCheck={false}
               maxLength={32000}
-              aria-describedby={promptHintId}
+              aria-invalid={Boolean(error)}
+              aria-describedby={promptDescribedBy}
               onChange={(event) => onDraftChange(event.target.value)}
               placeholder={t('Enter a custom template', '사용자 템플릿을 입력하세요')}
               className={textareaClass}
             />
-            <p className="text-xs leading-relaxed text-ink-3">
+            <p id={promptLengthId} className="text-xs leading-relaxed text-ink-3">
               {t(
                 'Leave empty to use the built-in prompt. Maximum 32,000 characters.',
                 '비워 두면 기본 프롬프트를 사용합니다. 최대 32,000자.',
               )}
             </p>
             {emptyDefault && (
-              <p className="text-xs leading-relaxed text-ink-3">
+              <p id={promptEmptyId} className="text-xs leading-relaxed text-ink-3">
                 {t(
                   'This target has no editable built-in template; the fixed rules apply.',
                   '이 대상에는 편집 가능한 기본 템플릿이 없으며 고정 규칙만 적용됩니다.',
@@ -287,7 +317,8 @@ export function PromptProtocolView({
             rows={4}
             spellCheck={false}
             maxLength={4000}
-            aria-describedby={extraHintId}
+            aria-invalid={Boolean(error)}
+            aria-describedby={extraDescribedBy}
             onChange={(event) => onExtraDraftChange(event.target.value)}
             placeholder={t('Optional extra guidance', '선택적 추가 지시')}
             className={textareaClass}
@@ -314,9 +345,11 @@ export function PromptProtocolView({
         </Presence>
         <Presence show={Boolean(error)} role="alert" live="assertive">
           {error && (
-            <WarningCallout tone="danger" title={t('Prompt error', '프롬프트 오류')}>
-              {errorMessage(error)}
-            </WarningCallout>
+            <div id={errorId}>
+              <WarningCallout tone="danger" title={t('Prompt error', '프롬프트 오류')}>
+                {errorMessage(error)}
+              </WarningCallout>
+            </div>
           )}
         </Presence>
         <Presence show={Boolean(status)} role="status" live="polite">
@@ -413,10 +446,7 @@ function PromptProtocolSectionLive() {
     setStatus(
       saved.trim()
         ? t('Prompt override applied.', '프롬프트 재정의를 적용했습니다.')
-        : t(
-            'Prompt override cleared; the built-in prompt is used.',
-            '프롬프트 재정의를 지웠습니다. 기본 프롬프트를 사용합니다.',
-          ),
+        : promptClearedMessage(target, t),
     )
   }
 
@@ -424,12 +454,7 @@ function PromptProtocolSectionLive() {
     setPromptOverrides({ [target]: '' })
     setDraft('')
     setError(null)
-    setStatus(
-      t(
-        'Prompt override cleared; the built-in prompt is used.',
-        '프롬프트 재정의를 지웠습니다. 기본 프롬프트를 사용합니다.',
-      ),
-    )
+    setStatus(promptClearedMessage(target, t))
   }
 
   const handleApplyExtra = () => {

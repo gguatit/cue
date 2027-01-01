@@ -53,6 +53,26 @@ function errorCode(error: unknown, fallback: string): string {
 const preClass =
   'select-text whitespace-pre-wrap break-all rounded-[8px] border border-separator/60 bg-surface-2 p-2.5 font-mono text-[11px] leading-relaxed text-ink-2'
 
+export interface LoadedPreview {
+  preview: RequestPreview
+  mode: PreviewMode
+}
+
+export function RequestPreviewContent({
+  loading,
+  loaded,
+}: {
+  loading: boolean
+  loaded: LoadedPreview | null
+}) {
+  const t = useT()
+  if (loading) {
+    return <p className="text-xs text-ink-3">{t('Building preview…', '미리보기를 만드는 중…')}</p>
+  }
+  if (!loaded) return null
+  return <RequestPreviewView preview={loaded.preview} mode={loaded.mode} />
+}
+
 export function RequestPreviewView({
   preview,
   mode,
@@ -155,7 +175,7 @@ export function RequestPreviewView({
 function RequestPreviewSectionLive() {
   const t = useT()
   const [mode, setMode] = useState<PreviewMode>('choice')
-  const [preview, setPreview] = useState<RequestPreview | null>(null)
+  const [loaded, setLoaded] = useState<LoadedPreview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -174,13 +194,13 @@ function RequestPreviewSectionLive() {
     const requestId = ++requestRef.current
     setLoading(true)
     setError(null)
+    setLoaded(null)
     try {
       const next = await devPreviewRequest(buildPreviewArgs(useSettings.getState(), targetMode))
       if (!mountedRef.current || requestId !== requestRef.current) return
-      setPreview(next)
+      setLoaded({ preview: next, mode: targetMode })
     } catch (failure) {
       if (!mountedRef.current || requestId !== requestRef.current) return
-      setPreview(null)
       setError(errorCode(failure, 'config'))
     } finally {
       if (mountedRef.current && requestId === requestRef.current) setLoading(false)
@@ -192,11 +212,11 @@ function RequestPreviewSectionLive() {
   }, [mode, load])
 
   const handleCopy = async () => {
-    if (!preview) return
+    if (!loaded) return
     setError(null)
     setNotice('')
     try {
-      await copyText(formatJson(preview))
+      await copyText(formatJson(loaded.preview))
       if (mountedRef.current) {
         setNotice(t('Preview copied.', '미리보기를 복사했습니다.'))
       }
@@ -224,7 +244,11 @@ function RequestPreviewSectionLive() {
               label: previewModeLabel(item, t),
             }))}
             onChange={(value) => {
+              if (value === mode) return
               setNotice('')
+              setLoading(true)
+              setError(null)
+              setLoaded(null)
               setMode(value)
             }}
           />
@@ -239,7 +263,7 @@ function RequestPreviewSectionLive() {
           <Button
             type="button"
             variant="secondary"
-            disabled={!preview || loading}
+            disabled={!loaded || loading}
             onClick={() => void handleCopy()}
           >
             {t('Copy preview', '미리보기 복사')}
@@ -257,11 +281,7 @@ function RequestPreviewSectionLive() {
           <p className="text-xs text-ink-2">{notice}</p>
         </Presence>
 
-        {loading && preview === null ? (
-          <p className="text-xs text-ink-3">{t('Building preview…', '미리보기를 만드는 중…')}</p>
-        ) : preview ? (
-          <RequestPreviewView preview={preview} mode={mode} />
-        ) : null}
+        <RequestPreviewContent loading={loading} loaded={loaded} />
       </div>
     </Group>
   )

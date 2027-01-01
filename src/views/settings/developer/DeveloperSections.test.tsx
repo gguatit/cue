@@ -64,9 +64,15 @@ vi.mock('../../../lib/settingsApply', () => ({
 
 import PromptProtocolSection, {
   PromptProtocolView,
+  effectiveProtocolOverride,
+  promptClearedMessage,
   type PromptProtocolViewProps,
 } from './PromptProtocolSection'
-import RequestPreviewSection, { RequestPreviewView, localizePreviewNote } from './RequestPreviewSection'
+import RequestPreviewSection, {
+  RequestPreviewContent,
+  RequestPreviewView,
+  localizePreviewNote,
+} from './RequestPreviewSection'
 import DiagnosticsSection, { DiagnosticsView } from './DiagnosticsSection'
 import MaintenanceSection, { MaintenanceView, type MaintenanceViewProps } from './MaintenanceSection'
 
@@ -132,6 +138,20 @@ describe('RequestPreviewSection', () => {
     const html = renderToStaticMarkup(<RequestPreviewSection />)
     expect(html).toContain('Cue 앱에서 실행하면 요청 미리보기를 볼 수 있습니다.')
     expect(mocks.devPreviewRequest).not.toHaveBeenCalled()
+  })
+
+  it('renders the loaded preview mode and hides stale preview while loading', () => {
+    const loaded = { preview: previewFixture, mode: 'choice' as const }
+    const loadingHtml = renderToStaticMarkup(<RequestPreviewContent loading loaded={loaded} />)
+    expect(loadingHtml).toContain('미리보기를 만드는 중…')
+    expect(loadingHtml).not.toContain('PROMPT_TEXT')
+    expect(loadingHtml).not.toContain('객관식')
+
+    const loadedHtml = renderToStaticMarkup(<RequestPreviewContent loading={false} loaded={loaded} />)
+    expect(loadedHtml).toContain('객관식')
+    expect(loadedHtml).not.toContain('서술형')
+
+    expect(renderToStaticMarkup(<RequestPreviewContent loading={false} loaded={null} />)).toBe('')
   })
 
   it('renders redacted headers, prompt, body, key availability, mode, notes, and hint', () => {
@@ -243,6 +263,61 @@ describe('PromptProtocolSection', () => {
     const selects = onlyFallback.match(/<select[^>]*>/g) ?? []
     expect(selects[0]).toMatch(/\sdisabled(?:=""|\s|>)/)
     expect(selects[1]).not.toMatch(/\sdisabled(?:=""|\s|>)/)
+  })
+
+  it('shows auto for disabled protocol selectors without changing stored values', () => {
+    expect(effectiveProtocolOverride(false, 'responses')).toBe('auto')
+    expect(effectiveProtocolOverride(true, 'responses')).toBe('responses')
+    const html = renderToStaticMarkup(
+      <PromptProtocolView
+        {...promptProps({ protocolOverride: 'responses', fallbackProtocolOverride: 'anthropic' })}
+      />,
+    )
+    const selects = html.match(/<select[\s\S]*?<\/select>/g) ?? []
+    expect(selects).toHaveLength(2)
+    for (const select of selects) {
+      expect(select).toMatch(/<option value="auto" selected="">/)
+      expect(select).not.toMatch(/<option value="responses" selected="">/)
+    }
+    const customHtml = renderToStaticMarkup(
+      <PromptProtocolView {...promptProps({ protocolOverride: 'responses', primaryCustom: true })} />,
+    )
+    const customSelects = customHtml.match(/<select[\s\S]*?<\/select>/g) ?? []
+    expect(customSelects[0]).toMatch(/<option value="responses" selected="">/)
+  })
+
+  it('links textareas to hint, length, and error descriptions', () => {
+    const html = renderToStaticMarkup(<PromptProtocolView {...promptProps({ error: 'config' })} />)
+    const textareas = html.match(/<textarea[^>]*>/g) ?? []
+    expect(textareas).toHaveLength(2)
+    for (const tag of textareas) expect(tag).toContain('aria-invalid="true"')
+    const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]))
+    const described = textareas.map(
+      (tag) => /aria-describedby="([^"]*)"/.exec(tag)?.[1].split(' ').filter(Boolean) ?? [],
+    )
+    expect(described[0].length).toBeGreaterThanOrEqual(3)
+    expect(described[1].length).toBeGreaterThanOrEqual(2)
+    for (const token of described.flat()) expect(ids.has(token)).toBe(true)
+
+    const clean = renderToStaticMarkup(<PromptProtocolView {...promptProps()} />)
+    const cleanAreas = clean.match(/<textarea[^>]*>/g) ?? []
+    for (const tag of cleanAreas) expect(tag).toContain('aria-invalid="false"')
+    const repair = renderToStaticMarkup(
+      <PromptProtocolView {...promptProps({ target: 'repair', error: 'config' })} />,
+    )
+    const repairDescribed =
+      /<textarea[^>]*aria-describedby="([^"]*)"/.exec(repair)?.[1].split(' ').filter(Boolean) ?? []
+    expect(repairDescribed.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('uses repair-specific wording when clearing an override', () => {
+    const translate = (_en: string, ko: string) => ko
+    expect(promptClearedMessage('repair', translate)).toBe(
+      '응답 복구 재정의를 지웠습니다. 고정 규칙만 적용됩니다.',
+    )
+    expect(promptClearedMessage('choice', translate)).toBe(
+      '프롬프트 재정의를 지웠습니다. 기본 프롬프트를 사용합니다.',
+    )
   })
 
   it('shows target-specific placeholder hints, active values, repair empty default, and status/error', () => {
