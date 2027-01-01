@@ -123,16 +123,18 @@ pub async fn list_models(
     let status = resp.status();
     if !status.is_success() {
         let code = status_code(status.as_u16());
-        let body = resp.text().await.unwrap_or_default();
-        finish_trace(
-            traced,
-            TraceOutcome {
-                status: Some(status.as_u16()),
-                response_body: Some(body),
-                error: Some(code.to_string()),
-                truncated: false,
-            },
-        );
+        if traced.is_some() {
+            let body = resp.text().await.unwrap_or_default();
+            finish_trace(
+                traced,
+                TraceOutcome {
+                    status: Some(status.as_u16()),
+                    response_body: Some(body),
+                    error: Some(code.to_string()),
+                    truncated: false,
+                },
+            );
+        }
         return Err(code.to_string());
     }
     let body = match resp.text().await {
@@ -386,6 +388,49 @@ mod tests {
         assert_eq!(entry.status, Some(404));
         assert_eq!(entry.error.as_deref(), Some("http_404"));
         assert_eq!(entry.response_body.as_deref(), Some(body));
+    }
+
+    #[test]
+    fn list_models_error_skips_body_read_when_trace_disabled() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let (headers_tx, headers_rx) = mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            let head = "HTTP/1.1 404 Error\r\nContent-Type: application/json\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            let _ = headers_tx.send(());
+            let _ = release_rx.recv_timeout(Duration::from_secs(5));
+        });
+        let base = format!("http://{addr}/v1");
+        let (result_tx, result_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = result_tx.send(run_list_models(&base));
+        });
+        headers_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("server should send error headers");
+        let result = result_rx.recv_timeout(Duration::from_millis(500));
+        let _ = release_tx.send(());
+        assert_eq!(
+            result
+                .expect("trace-off HTTP error should not wait for the error body")
+                .unwrap_err(),
+            "http_404"
+        );
     }
 
     #[test]

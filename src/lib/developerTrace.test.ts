@@ -3,6 +3,7 @@ import type { DevTraceSnapshot } from './tauri'
 import {
   applyTraceScreenshotSetting,
   buildTraceExport,
+  clearTraceSnapshotEntries,
   extractTraceImages,
   filterTraceEntries,
   formatDuration,
@@ -303,6 +304,24 @@ describe('applyTraceScreenshotSetting', () => {
     expect(applyTraceScreenshotSetting(source, true)).toBe(source)
     expect(applyTraceScreenshotSetting(null, true)).toBeNull()
     expect(applyTraceScreenshotSetting(null, false)).toBeNull()
+  })
+})
+
+describe('clearTraceSnapshotEntries', () => {
+  it('empties entries and bytes immediately while preserving options', () => {
+    const source = {
+      ...snapshot([entry(), entry({ seq: 2, imageIncluded: true })]),
+      includeScreenshots: false,
+      maxEntries: 12,
+    }
+    expect(clearTraceSnapshotEntries(source)).toEqual({
+      enabled: true,
+      includeScreenshots: false,
+      maxEntries: 12,
+      totalBytes: 0,
+      entries: [],
+    })
+    expect(clearTraceSnapshotEntries(null)).toBeNull()
   })
 })
 

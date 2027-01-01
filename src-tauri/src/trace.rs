@@ -504,16 +504,270 @@ pub fn strip_entry_images(entry: &mut TraceEntry) {
     entry.image_included = false;
 }
 
+fn skip_ws(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+fn scan_quoted_token(text: &str, quote_start: usize) -> Option<(usize, usize, usize, u8)> {
+    let bytes = text.as_bytes();
+    let quote = *bytes.get(quote_start)?;
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let mut i = quote_start + 1;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if escaped {
+            escaped = false;
+            i += 1;
+            continue;
+        }
+        if b == b'\\' {
+            escaped = true;
+            i += 1;
+            continue;
+        }
+        if b == quote {
+            return Some((quote_start + 1, i, i + 1, quote));
+        }
+        i += 1;
+    }
+    Some((quote_start + 1, bytes.len(), bytes.len(), quote))
+}
+
+fn skip_balanced_value(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let open = *bytes.get(start)?;
+    if open != b'{' && open != b'[' {
+        return None;
+    }
+    let mut stack = vec![open];
+    let mut i = start + 1;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' {
+            let (_, _, token_end, _) = scan_quoted_token(text, i)?;
+            i = token_end;
+            continue;
+        }
+        if b == b'{' || b == b'[' {
+            stack.push(b);
+        } else if b == b'}' || b == b']' {
+            let expected = if b == b'}' { b'{' } else { b'[' };
+            if stack.last() == Some(&expected) {
+                stack.pop();
+            }
+            if stack.is_empty() {
+                return Some(i + 1);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn find_object_string_field_span(
+    text: &str,
+    open: usize,
+    field: &str,
+) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut i = skip_ws(bytes, open.checked_add(1)?);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'}' => return None,
+            b',' => {
+                i = skip_ws(bytes, i + 1);
+                continue;
+            }
+            b'"' | b'\'' => {}
+            _ => return None,
+        }
+        let (key_start, key_end, key_token_end, _) = scan_quoted_token(text, i)?;
+        let raw_key = &text[key_start..key_end];
+        let key = if raw_key.len() <= 64 {
+            if raw_key.as_bytes().contains(&b'\\') {
+                decode_json_escapes(raw_key)
+            } else {
+                raw_key.to_string()
+            }
+        } else {
+            String::new()
+        };
+        i = skip_ws(bytes, key_token_end);
+        if bytes.get(i) != Some(&b':') {
+            return None;
+        }
+        i = skip_ws(bytes, i + 1);
+        match bytes.get(i).copied() {
+            Some(b'"') | Some(b'\'') => {
+                let (value_start, value_end, value_token_end, _) =
+                    scan_quoted_token(text, i)?;
+                if key == field {
+                    return Some((value_start, value_end));
+                }
+                i = skip_ws(bytes, value_token_end);
+                if bytes.get(i) == Some(&b',') {
+                    i = skip_ws(bytes, i + 1);
+                    continue;
+                }
+                if bytes.get(i) == Some(&b'}') {
+                    return None;
+                }
+                if i >= bytes.len() {
+                    return None;
+                }
+            }
+            Some(b'{') | Some(b'[') => {
+                i = skip_balanced_value(text, i)?;
+                i = skip_ws(bytes, i);
+                if bytes.get(i) == Some(&b',') {
+                    i = skip_ws(bytes, i + 1);
+                }
+            }
+            Some(_) => {
+                while i < bytes.len() && bytes[i] != b',' && bytes[i] != b'}' {
+                    i += 1;
+                }
+                if bytes.get(i) == Some(&b',') {
+                    i = skip_ws(bytes, i + 1);
+                }
+            }
+            None => return None,
+        }
+    }
+    None
+}
+
+fn image_payload_spans(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if let Some(prefix_len) = data_uri_prefix_len(bytes, i) {
+            let mut end = i + prefix_len;
+            while end < bytes.len() && !is_data_uri_end(bytes[end]) {
+                end += 1;
+            }
+            if end > i {
+                spans.push((i, end));
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let len = text.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b != b'"' && b != b'\'' {
+            i += 1;
+            continue;
+        }
+        let Some((content_start, content_end, token_end, _)) = scan_quoted_token(text, i) else {
+            i += 1;
+            continue;
+        };
+        let raw_key = &text[content_start..content_end];
+        let key = if raw_key.len() <= 64 {
+            if raw_key.as_bytes().contains(&b'\\') {
+                decode_json_escapes(raw_key)
+            } else {
+                raw_key.to_string()
+            }
+        } else {
+            String::new()
+        };
+        let mut j = skip_ws(bytes, token_end);
+        if bytes.get(j) != Some(&b':') {
+            i = token_end.max(i + 1);
+            continue;
+        }
+        j = skip_ws(bytes, j + 1);
+        if bytes.get(j) == Some(&b'{') {
+            if matches!(key.as_str(), "source" | "inline_data" | "inlineData") {
+                if let Some(span) = find_object_string_field_span(text, j, "data") {
+                    spans.push(span);
+                }
+            } else if key == "image_url" {
+                if let Some((value_start, value_end)) =
+                    find_object_string_field_span(text, j, "url")
+                {
+                    let raw = &text[value_start..value_end];
+                    if raw.len() <= 64
+                        && (data_uri_prefix_len(raw.as_bytes(), 0).is_some()
+                            || raw.to_ascii_lowercase().starts_with("data:image/"))
+                    {
+                        spans.push((value_start, value_end));
+                    }
+                }
+            }
+        }
+        i = token_end.max(i + 1);
+    }
+    spans.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in spans {
+        if start >= end {
+            continue;
+        }
+        if let Some(last) = merged.last_mut() {
+            if start <= last.1 {
+                if end > last.1 {
+                    last.1 = end;
+                }
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+    merged
+}
+
+fn redact_text_preserving_image_payloads(text: &str, secret: Option<&str>) -> String {
+    let spans = image_payload_spans(text);
+    if spans.is_empty() {
+        return redact_text(text, secret);
+    }
+    let mut masked = String::with_capacity(text.len());
+    let mut protected: Vec<(String, &str)> = Vec::with_capacity(spans.len());
+    let mut last = 0usize;
+    for (index, (start, end)) in spans.into_iter().enumerate() {
+        if start < last || end > text.len() {
+            continue;
+        }
+        masked.push_str(&text[last..start]);
+        let mut token = format!("CUEIMAGEPROTECTED{index}TOKEN");
+        while text.contains(&token) || secret.is_some_and(|s| token.contains(s)) {
+            token.push('X');
+        }
+        masked.push_str(&token);
+        protected.push((token, &text[start..end]));
+        last = end;
+    }
+    masked.push_str(&text[last..]);
+    let mut redacted = redact_text(&masked, secret);
+    for (token, original) in protected {
+        redacted = redacted.replace(&token, original);
+    }
+    redacted
+}
+
 fn sanitize_body(
     text: &str,
     secret: Option<&str>,
     include_screenshots: bool,
     limits: &Limits,
 ) -> (String, bool) {
-    let redacted = redact_text(text, secret);
     let cleaned = if include_screenshots {
-        redacted
+        redact_text_preserving_image_payloads(text, secret)
     } else {
+        let redacted = redact_text(text, secret);
         scrub_images_body(&redacted, secret)
     };
     let limit = if include_screenshots {
@@ -1921,6 +2175,80 @@ mod tests {
         let rsp = cleaned.response_body.as_deref().unwrap();
         assert!(rsp.contains("<image omitted>"));
         assert!(!rsp.contains("QUJDREVGRw=="));
+    }
+
+    #[test]
+    fn screenshots_enabled_preserve_image_payloads_but_redact_other_text() {
+        let base64 = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphAIzaQUJD";
+        assert_eq!(base64.len() % 4, 0);
+        assert!(base64.contains("AIza"));
+        let uri = format!("data:image/png;base64,{base64}");
+        let secret = "SENTINEL-TRACE-KEY-1234567890";
+        let request_body = serde_json::json!({
+            "messages": [{
+                "content": [
+                    {"type": "text", "text": format!("note Bearer sk-live-abc123 token=tokval123 {secret}")},
+                    {"type": "image_url", "image_url": {"url": uri}}
+                ]
+            }],
+            "anthropic": {
+                "type": "image",
+                "source": {"type": "base64", "media_type": "image/png", "data": base64}
+            },
+            "google": {"inline_data": {"mime_type": "image/png", "data": base64}},
+            "googleCamel": {"inlineData": {"data": base64}}
+        })
+        .to_string();
+        let response_body = serde_json::json!({
+            "source": {"type": "base64", "media_type": "image/png", "data": base64},
+            "inline_data": {"mime_type": "image/png", "data": base64},
+            "image_url": {"url": uri},
+            "error": "response sk-resp-abc123 AIzaResponseSecret token=resptok123"
+        })
+        .to_string();
+
+        let trace = Trace::new();
+        trace.set_options(true, true, 30);
+        let mut request = req("generate", "custom", Some(request_body.clone()));
+        request.secret = Some(secret.to_string());
+        trace.record(request, outcome(Some(response_body.clone())));
+        let snap = trace.snapshot();
+        let entry = &snap.entries[0];
+        assert!(entry.image_included);
+        let rb = entry.request_body.as_deref().unwrap();
+        assert!(rb.contains(&uri), "request image uri corrupted: {rb}");
+        assert_eq!(rb.matches(base64).count(), 4, "request images corrupted: {rb}");
+        assert!(!rb.contains(secret));
+        assert!(!rb.contains("sk-live-abc123"));
+        assert!(!rb.contains("tokval123"));
+        assert!(rb.contains("<redacted>"));
+        let rsp = entry.response_body.as_deref().unwrap();
+        assert!(rsp.contains(&uri), "response image uri corrupted: {rsp}");
+        assert_eq!(rsp.matches(base64).count(), 3, "response images corrupted: {rsp}");
+        assert!(!rsp.contains("AIzaResponseSecret"));
+        assert!(!rsp.contains("sk-resp-abc123"));
+        assert!(!rsp.contains("resptok123"));
+        assert!(rsp.contains("<redacted>"));
+        let serialized = serde_json::to_string(&snap).unwrap();
+        assert!(serialized.contains("data:image/png;base64,"));
+
+        let default_trace = Trace::new();
+        default_trace.set_options(true, false, 30);
+        let mut default_request = req("generate", "custom", Some(request_body));
+        default_request.secret = Some(secret.to_string());
+        default_trace.record(default_request, outcome(Some(response_body)));
+        let snap = default_trace.snapshot();
+        let entry = &snap.entries[0];
+        assert!(!entry.image_included);
+        let rb = entry.request_body.as_deref().unwrap();
+        assert!(rb.contains("<image omitted>"));
+        assert!(!rb.contains(base64));
+        assert!(!rb.contains(&uri));
+        assert!(!rb.contains(secret));
+        let rsp = entry.response_body.as_deref().unwrap();
+        assert!(rsp.contains("<image omitted>"));
+        assert!(!rsp.contains(base64));
+        assert!(!rsp.contains(&uri));
     }
 
     #[test]

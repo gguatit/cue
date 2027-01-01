@@ -889,6 +889,8 @@ const messages: Record<string, string> = {
   "Clear trace?": "トレースをクリアしますか？",
   "All captured AI trace entries will be removed from memory.": "キャプチャされたすべての AI トレース項目がメモリから削除されます。",
   "Run this in the Cue app to view AI traces.": "Cue アプリで実行すると AI トレースを表示できます。",
+  "Run this in the Cue app": "Cue アプリで実行してください",
+  "Developer tools are available only in the Cue desktop app.": "開発者ツールは Cue デスクトップアプリでのみ使用できます。",
   "These settings change administrator mode. Change it in the Protection tab instead.": "この設定は管理者モードを変更します。代わりに保護タブで変更してください。",
   "Apply these settings?": "この設定を適用しますか？",
   "These settings change the AI endpoint or model, delete stored history, change protection or administrator mode, enable the guard, or change developer settings. Apply them?": "この設定は AI のエンドポイントやモデルを変更し、保存された履歴を削除し、保護や管理者モードを変更し、ガードを有効にする、または開発者設定を変更します。適用しますか？",

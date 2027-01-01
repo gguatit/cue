@@ -26,6 +26,28 @@ export function settingsApplyDecision(
   return needsApplyConfirm(current, next) ? 'confirm' : 'apply'
 }
 
+export function partialApplyMessage(t: Translate): string {
+  return t(
+    'Settings saved. Some shortcuts or protection settings could not be applied; check them.',
+    '설정을 저장했습니다. 일부 단축키·보호 설정을 적용하지 못했습니다. 확인하세요.',
+  )
+}
+
+export function applyOutcomeFor(applied: boolean, t: Translate): ApplyOutcome {
+  return applied ? { ok: true } : { ok: false, error: partialApplyMessage(t) }
+}
+
+export async function settleSettingsApply(
+  apply: () => Promise<boolean>,
+  t: Translate,
+): Promise<ApplyOutcome> {
+  try {
+    return applyOutcomeFor(await apply(), t)
+  } catch {
+    return { ok: false, error: partialApplyMessage(t) }
+  }
+}
+
 export function useSettingsApply() {
   const t = useT()
   const [pending, setPending] = useState<Settings | null>(null)
@@ -38,7 +60,7 @@ export function useSettingsApply() {
         return Promise.resolve<ApplyOutcome>({ ok: false, error: adminGuardMessage(t) })
       }
       if (decision === 'apply') {
-        return applySettingsPatch(next).then((): ApplyOutcome => ({ ok: true }))
+        return settleSettingsApply(() => applySettingsPatch(next), t)
       }
       resolveRef.current?.({ ok: false, cancelled: true })
       return new Promise<ApplyOutcome>((resolve) => {
@@ -66,8 +88,7 @@ export function useSettingsApply() {
       resolve({ ok: false, error: adminGuardMessage(t) })
       return
     }
-    await applySettingsPatch(next)
-    resolve({ ok: true })
+    resolve(await settleSettingsApply(() => applySettingsPatch(next), t))
   }
 
   const confirmDialog: ReactNode = pending ? (

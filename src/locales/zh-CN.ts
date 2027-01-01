@@ -889,6 +889,8 @@ const messages: Record<string, string> = {
   "Clear trace?": "清除追踪？",
   "All captured AI trace entries will be removed from memory.": "所有已捕获的 AI 追踪条目都将从内存中移除。",
   "Run this in the Cue app to view AI traces.": "请在 Cue 应用中运行以查看 AI 追踪。",
+  "Run this in the Cue app": "请在 Cue 应用中运行",
+  "Developer tools are available only in the Cue desktop app.": "开发者工具仅在 Cue 桌面应用中可用。",
   "These settings change administrator mode. Change it in the Protection tab instead.": "这些设置会更改管理员模式。请改在“保护”选项卡中更改。",
   "Apply these settings?": "应用这些设置？",
   "These settings change the AI endpoint or model, delete stored history, change protection or administrator mode, enable the guard, or change developer settings. Apply them?": "这些设置会更改 AI 端点或模型、删除已保存的历史记录、更改保护或管理员模式、启用保护，或更改开发者设置。要应用吗？",

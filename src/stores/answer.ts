@@ -79,6 +79,7 @@ interface AnswerState {
   running: boolean
   meetingHidden: boolean
   panicHidden: boolean
+  traceRevision: number
   log: LogEntry[]
   history: AnswerHistoryEntry[]
   lastRequest: LastRequest | null
@@ -522,6 +523,7 @@ export const useAnswer = create<AnswerState>()((set, get) => {
     running: false,
     meetingHidden: false,
     panicHidden: false,
+    traceRevision: 0,
     log: initialLog,
     history: initialHistory,
     lastRequest: null,
@@ -529,7 +531,14 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       seq++
       runSeq++
       traySeq++
-      set({ mode: { kind: 'idle' }, running: false, history: [], log: [], panicHidden: true })
+      set({
+        mode: { kind: 'idle' },
+        running: false,
+        history: [],
+        log: [],
+        panicHidden: true,
+        traceRevision: get().traceRevision + 1,
+      })
       removeStored(HISTORY_KEY)
       removeStored(ERRORS_KEY)
       void cancelAnswer().catch(() => {})

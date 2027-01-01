@@ -76,7 +76,11 @@ export function JsonEditorView({
 }: JsonEditorViewProps) {
   const id = useId()
   const gutterRef = useRef<HTMLDivElement>(null)
-  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+  const describedBy = [
+    hint ? `${id}-hint` : null,
+    stale ? `${id}-stale` : null,
+    error ? `${id}-error` : null,
+  ]
     .filter(Boolean)
     .join(' ')
 
@@ -94,7 +98,11 @@ export function JsonEditorView({
           {hint}
         </p>
       )}
-      {stale && <WarningCallout tone="warning" title={labels.stale} />}
+      {stale && (
+        <div id={`${id}-stale`} aria-live="polite">
+          <WarningCallout tone="warning" title={labels.stale} />
+        </div>
+      )}
       <div className="flex overflow-hidden rounded-[10px] border border-separator/80 bg-surface-2 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15">
         <div
           ref={gutterRef}

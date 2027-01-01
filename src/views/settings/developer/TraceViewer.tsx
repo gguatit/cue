@@ -15,6 +15,7 @@ import { errorMessage, useT } from '../../../i18n'
 import {
   applyTraceScreenshotSetting,
   buildTraceExport,
+  clearTraceSnapshotEntries,
   filterTraceEntries,
   formatDuration,
   prettyJson,
@@ -30,6 +31,7 @@ import {
   isTauri,
 } from '../../../lib/tauri'
 import { formatBytes } from '../../../lib/updates'
+import { useAnswer } from '../../../stores/answer'
 import { useSettings, type DeveloperSettings } from '../../../stores/settings'
 import { TraceDetail } from './TraceDetail'
 
@@ -66,6 +68,24 @@ export interface TraceViewerViewProps {
 
 function errorCode(error: unknown, fallback: string): string {
   return typeof error === 'string' && error ? error : fallback
+}
+
+export type ScreenshotTransition = 'none' | 'strip' | 'refresh'
+
+export function screenshotTransition(
+  previous: boolean,
+  next: boolean,
+  enabled: boolean,
+  paused: boolean,
+  tauri: boolean,
+): ScreenshotTransition {
+  if (previous === next) return 'none'
+  if (!next) return 'strip'
+  return enabled && !paused && tauri ? 'refresh' : 'none'
+}
+
+export function shouldRefreshAfterTraceInvalidation(enabled: boolean, tauri: boolean): boolean {
+  return enabled && tauri
 }
 
 export function TraceViewerView({
@@ -353,11 +373,14 @@ function TraceViewerLive({
   const [paused, setPaused] = useState(false)
   const [confirmingClear, setConfirmingClear] = useState(false)
   const [clearBusy, setClearBusy] = useState(false)
+  const traceRevision = useAnswer((state) => state.traceRevision)
   const mountedRef = useRef(true)
   const requestRef = useRef(0)
   const inFlightRef = useRef(false)
   const includeScreenshotsRef = useRef(rawLog.includeScreenshots)
   includeScreenshotsRef.current = rawLog.includeScreenshots
+  const previousIncludeScreenshotsRef = useRef(rawLog.includeScreenshots)
+  const previousTraceRevisionRef = useRef(traceRevision)
 
   useEffect(() => {
     mountedRef.current = true
@@ -399,6 +422,36 @@ function TraceViewerLive({
     if (!isTauri()) return
     void refresh(false)
   }, [rawLog.enabled, refresh])
+
+  useEffect(() => {
+    const previous = previousIncludeScreenshotsRef.current
+    previousIncludeScreenshotsRef.current = rawLog.includeScreenshots
+    const transition = screenshotTransition(
+      previous,
+      rawLog.includeScreenshots,
+      rawLog.enabled,
+      paused,
+      isTauri(),
+    )
+    if (transition === 'strip') {
+      setSnapshot((current) => applyTraceScreenshotSetting(current, false))
+    } else if (transition === 'refresh') {
+      void refresh(false)
+    }
+  }, [rawLog.includeScreenshots, rawLog.enabled, paused, refresh])
+
+  useEffect(() => {
+    if (previousTraceRevisionRef.current === traceRevision) return
+    previousTraceRevisionRef.current = traceRevision
+    requestRef.current += 1
+    inFlightRef.current = false
+    setSnapshot((current) => clearTraceSnapshotEntries(current))
+    setSelectedSeq(null)
+    setNotice('')
+    if (shouldRefreshAfterTraceInvalidation(rawLog.enabled, isTauri())) {
+      void refresh(false)
+    }
+  }, [traceRevision, rawLog.enabled, refresh])
 
   useEffect(() => {
     if (!isTauri() || !rawLog.enabled || paused) return
@@ -471,9 +524,7 @@ function TraceViewerLive({
     try {
       await devTraceClear()
       if (!mountedRef.current) return
-      setSnapshot((current) =>
-        current === null ? current : { ...current, entries: [], totalBytes: 0 },
-      )
+      setSnapshot((current) => clearTraceSnapshotEntries(current))
       setSelectedSeq(null)
       setConfirmingClear(false)
       const refreshed = await refresh(false)
@@ -510,6 +561,7 @@ function TraceViewerLive({
       }}
       onScreenshotsChange={(includeScreenshots) => {
         includeScreenshotsRef.current = includeScreenshots
+        previousIncludeScreenshotsRef.current = includeScreenshots
         setRawLog({ includeScreenshots })
         setError(null)
         setNotice('')

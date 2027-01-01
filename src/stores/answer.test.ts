@@ -67,6 +67,7 @@ beforeEach(() => {
     lastRequest: null,
     meetingHidden: false,
     panicHidden: false,
+    traceRevision: 0,
   })
 })
 
@@ -930,6 +931,15 @@ describe('answer store', () => {
     vi.mocked(publishCueAir).mockClear()
     useAnswer.getState().clearTray()
     expect(publishCueAir).not.toHaveBeenCalled()
+  })
+
+  it('panicClear increments traceRevision to invalidate cached trace views', () => {
+    const before = useAnswer.getState().traceRevision
+    expect(typeof before).toBe('number')
+    useAnswer.getState().panicClear()
+    expect(useAnswer.getState().traceRevision).toBe(before + 1)
+    useAnswer.getState().panicClear()
+    expect(useAnswer.getState().traceRevision).toBe(before + 2)
   })
 
   it('panicClear hides the tray icon', () => {

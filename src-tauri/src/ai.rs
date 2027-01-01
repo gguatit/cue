@@ -126,15 +126,11 @@ const PARAPHRASE_FOOTER: &str = "Reply with only the rewritten answer.";
 const REPAIR_FOOTER: &str = "Reply with ONLY the JSON object as instructed.";
 
 fn default_text_template() -> String {
-    format!(
-        "{TEXT_PROMPT_HEAD}\n\nScreenshot safety:\n{SCREENSHOT_RULES}\n\nLanguage: {{language}}\nLevel: {{level}}"
-    )
+    TEXT_PROMPT_HEAD.to_string()
 }
 
 fn default_free_template() -> String {
-    format!(
-        "{FREE_PROMPT_HEAD}\n\nScreenshot safety:\n{SCREENSHOT_RULES}\n\nUser instruction: {{instruction}}\nLanguage: {{language}}\nLevel: {{level}}"
-    )
+    FREE_PROMPT_HEAD.to_string()
 }
 
 fn choice_footer() -> String {
@@ -317,7 +313,6 @@ fn render_text(
         ("level", lvl),
     ];
     let rendered = render_template(template, &vars);
-    let has_rules = rendered.contains(SCREENSHOT_RULES);
     let mut out = rendered;
     if !(template.contains("{cx}")
         && template.contains("{cy}")
@@ -326,19 +321,22 @@ fn render_text(
     {
         append_block(&mut out, &format!("Cursor: ({cx}, {cy}) in image {w}x{h}."));
     }
-    if !template.contains("{language}") {
-        append_block(&mut out, &format!("Language: {lang}"));
-    }
-    if !template.contains("{level}") {
-        append_block(&mut out, &format!("Level: {lvl}"));
-    }
     if let Some(extra) = extra_instruction(prompts) {
         append_block(&mut out, &format!("Additional instruction:\n{extra}"));
     }
-    if !has_rules {
-        append_block(&mut out, &format!("Screenshot safety:\n{SCREENSHOT_RULES}"));
+    let mut footer = format!("Screenshot safety:\n{SCREENSHOT_RULES}");
+    let mut missing = Vec::new();
+    if !template.contains("{language}") {
+        missing.push(format!("Language: {lang}"));
     }
-    append_block(&mut out, TEXT_RULES_FOOTER);
+    if !template.contains("{level}") {
+        missing.push(format!("Level: {lvl}"));
+    }
+    if !missing.is_empty() {
+        append_block(&mut footer, &missing.join("\n"));
+    }
+    append_block(&mut footer, TEXT_RULES_FOOTER);
+    append_block(&mut out, &footer);
     out
 }
 
@@ -401,7 +399,6 @@ fn render_free(
         ("level", lvl),
     ];
     let rendered = render_template(template, &vars);
-    let has_rules = rendered.contains(SCREENSHOT_RULES);
     let mut out = rendered;
     if !(template.contains("{cx}")
         && template.contains("{cy}")
@@ -410,22 +407,25 @@ fn render_free(
     {
         append_block(&mut out, &format!("Cursor: ({cx}, {cy}) in image {w}x{h}."));
     }
-    if !template.contains("{instruction}") {
-        append_block(&mut out, &format!("User instruction: {instruction}"));
-    }
-    if !template.contains("{language}") {
-        append_block(&mut out, &format!("Language: {lang}"));
-    }
-    if !template.contains("{level}") {
-        append_block(&mut out, &format!("Level: {lvl}"));
-    }
     if let Some(extra) = extra_instruction(prompts) {
         append_block(&mut out, &format!("Additional instruction:\n{extra}"));
     }
-    if !has_rules {
-        append_block(&mut out, &format!("Screenshot safety:\n{SCREENSHOT_RULES}"));
+    let mut footer = format!("Screenshot safety:\n{SCREENSHOT_RULES}");
+    let mut missing = Vec::new();
+    if !template.contains("{instruction}") {
+        missing.push(format!("User instruction: {instruction}"));
     }
-    append_block(&mut out, FREE_RULES_FOOTER);
+    if !template.contains("{language}") {
+        missing.push(format!("Language: {lang}"));
+    }
+    if !template.contains("{level}") {
+        missing.push(format!("Level: {lvl}"));
+    }
+    if !missing.is_empty() {
+        append_block(&mut footer, &missing.join("\n"));
+    }
+    append_block(&mut footer, FREE_RULES_FOOTER);
+    append_block(&mut out, &footer);
     out
 }
 
@@ -4118,6 +4118,74 @@ data: [DONE]\n\n";
         assert_eq!(
             repair_prompt_overrides("raw reply", Some(&clean)),
             repair_prompt_overrides("raw reply", None)
+        );
+    }
+
+    #[test]
+    fn default_templates_exclude_mandatory_footer_text() {
+        let defaults = prompt_defaults();
+        assert!(!defaults.text.contains(SCREENSHOT_RULES));
+        assert!(!defaults.free.contains(SCREENSHOT_RULES));
+        assert!(!defaults.text.contains("Rules:\n- Reply with only the answer text"));
+        assert!(!defaults.free.contains("Rules:\n- Reply with plain text only"));
+        assert!(!defaults.choice.contains(SCREENSHOT_RULES));
+        assert!(!defaults.choice_highlight.contains(SCREENSHOT_RULES));
+    }
+
+    #[test]
+    fn mandatory_footer_cannot_be_suppressed_by_placeholder_or_template_values() {
+        let free_override = PromptOverrides {
+            free: Some("{instruction}".into()),
+            extra_instruction: Some("Be brief.".into()),
+            ..Default::default()
+        };
+        let free = build_free_prompt_overrides(
+            1,
+            2,
+            3,
+            4,
+            SCREENSHOT_RULES,
+            "en",
+            "normal",
+            Some(&free_override),
+        );
+        let extra = free.find("Additional instruction:\nBe brief.").unwrap();
+        let footer = free
+            .find(&format!("Screenshot safety:\n{SCREENSHOT_RULES}"))
+            .expect("mandatory screenshot safety footer must still be appended");
+        assert!(extra < footer);
+        assert!(free.ends_with(FREE_RULES_FOOTER));
+        assert_eq!(
+            free.matches(SCREENSHOT_RULES).count(),
+            2,
+            "placeholder rules text plus mandatory footer: {free}"
+        );
+
+        let template_with_rules = PromptOverrides {
+            text: Some(format!("Custom\n\nScreenshot safety:\n{SCREENSHOT_RULES}")),
+            extra_instruction: Some("Be brief.".into()),
+            ..Default::default()
+        };
+        let text = build_text_prompt_overrides(
+            1,
+            2,
+            3,
+            4,
+            "en",
+            "normal",
+            Some(&template_with_rules),
+        );
+        let extra = text.find("Additional instruction:\nBe brief.").unwrap();
+        let last_footer = text
+            .rfind(&format!("Screenshot safety:\n{SCREENSHOT_RULES}"))
+            .unwrap();
+        assert!(extra < last_footer);
+        assert!(text.ends_with(TEXT_RULES_FOOTER));
+        assert_eq!(
+            text.matches(&format!("Screenshot safety:\n{SCREENSHOT_RULES}"))
+                .count(),
+            2,
+            "template rules text plus mandatory footer: {text}"
         );
     }
 

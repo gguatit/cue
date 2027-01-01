@@ -17,9 +17,38 @@ vi.mock('../../../lib/tauri', () => ({
   devTraceClear: mocks.devTraceClear,
   devTraceSetOptions: vi.fn(),
   copyText: mocks.copyText,
+  blinkAnswer: vi.fn(),
+  blinkBrightness: vi.fn(),
+  cancelAnswer: vi.fn(),
+  captureAndAnswer: vi.fn(),
+  clearClipboard: vi.fn(),
+  hideOverlay: vi.fn(),
+  meetingActive: vi.fn(),
+  publishCueAir: vi.fn(),
+  showOverlay: vi.fn(),
 }))
 
-import TraceViewer, { TraceViewerView, type TraceViewerViewProps } from './TraceViewer'
+vi.mock('../../../lib/settingsApply', () => ({
+  applySettingsPatch: vi.fn(),
+  needsApplyConfirm: vi.fn(),
+  validateAdminUnchanged: vi.fn(),
+}))
+
+vi.mock('../../../lib/trayDisplay', () => ({
+  setTrayAnswer: vi.fn(),
+  setTrayError: vi.fn(),
+  setTrayIdle: vi.fn(),
+  setTrayLoading: vi.fn(),
+  setTrayVisible: vi.fn(),
+  setTrayForMode: vi.fn(),
+}))
+
+import TraceViewer, {
+  screenshotTransition,
+  shouldRefreshAfterTraceInvalidation,
+  TraceViewerView,
+  type TraceViewerViewProps,
+} from './TraceViewer'
 
 const entry = (patch: Partial<TraceEntry> = {}): TraceEntry => ({
   seq: 1,
@@ -86,6 +115,28 @@ beforeEach(() => {
   mocks.devTraceList.mockReset()
   mocks.devTraceClear.mockReset()
   mocks.copyText.mockReset()
+})
+
+describe('trace invalidation helpers', () => {
+  it('strips immediately when screenshots turn off regardless of pause or Tauri', () => {
+    expect(screenshotTransition(true, false, true, true, false)).toBe('strip')
+    expect(screenshotTransition(true, false, true, false, true)).toBe('strip')
+    expect(screenshotTransition(false, false, true, true, true)).toBe('none')
+  })
+
+  it('refreshes when screenshots turn on only while enabled, unpaused, and in Tauri', () => {
+    expect(screenshotTransition(false, true, true, false, true)).toBe('refresh')
+    expect(screenshotTransition(false, true, true, true, true)).toBe('none')
+    expect(screenshotTransition(false, true, false, false, true)).toBe('none')
+    expect(screenshotTransition(false, true, true, false, false)).toBe('none')
+    expect(screenshotTransition(true, true, true, false, true)).toBe('none')
+  })
+
+  it('refetches after trace invalidation only when enabled in Tauri', () => {
+    expect(shouldRefreshAfterTraceInvalidation(true, true)).toBe(true)
+    expect(shouldRefreshAfterTraceInvalidation(false, true)).toBe(false)
+    expect(shouldRefreshAfterTraceInvalidation(true, false)).toBe(false)
+  })
 })
 
 describe('TraceViewer', () => {

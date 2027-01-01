@@ -120,9 +120,9 @@ export function RequestPreviewView({
       </dl>
 
       <div className="space-y-1.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
           {t('Headers', '헤더')}
-        </h4>
+        </h3>
         {preview.headers.length === 0 ? (
           <p className="text-xs text-ink-3">{none}</p>
         ) : (
@@ -137,27 +137,27 @@ export function RequestPreviewView({
       </div>
 
       <div className="space-y-1.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
           {t('Prompt', '프롬프트')}
-        </h4>
+        </h3>
         <pre className={preClass} spellCheck={false}>
           {preview.prompt}
         </pre>
       </div>
 
       <div className="space-y-1.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
           {t('Request body', '요청 본문')}
-        </h4>
+        </h3>
         <pre className={preClass} spellCheck={false}>
           {bodyText}
         </pre>
       </div>
 
       <div className="space-y-1.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
           {t('Notes', '참고')}
-        </h4>
+        </h3>
         {preview.notes.length === 0 ? (
           <p className="text-xs text-ink-3">{none}</p>
         ) : (

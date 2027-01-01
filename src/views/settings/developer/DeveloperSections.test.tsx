@@ -178,6 +178,8 @@ describe('RequestPreviewSection', () => {
     expect(html).toContain(
       '헤더와 URL은 마스킹되고 이미지 데이터는 생략되며 네트워크 요청을 보내지 않습니다.',
     )
+    expect(html).toContain('<h3')
+    expect(html).not.toContain('<h4')
   })
 })
 

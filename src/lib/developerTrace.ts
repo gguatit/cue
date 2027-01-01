@@ -350,6 +350,11 @@ export function applyTraceScreenshotSetting(
   }
 }
 
+export function clearTraceSnapshotEntries(snapshot: TraceSnapshot | null): TraceSnapshot | null {
+  if (snapshot === null) return null
+  return { ...snapshot, entries: [], totalBytes: 0 }
+}
+
 export function buildTraceExport(
   snapshot: TraceSnapshot,
   now: Date = new Date(),

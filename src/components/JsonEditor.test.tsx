@@ -127,6 +127,12 @@ describe('JsonEditorView', () => {
       />,
     )
     expect(html).toContain('Value changed elsewhere. Reset to the current value to continue.')
+    const tag = textareaTag(html)
+    const id = attr(tag, 'id')!
+    expect(attr(tag, 'aria-describedby')).toBe(`${id}-hint ${id}-stale`)
+    const staleBlock = new RegExp(`<div[^>]*id="${id}-stale"[^>]*>`).exec(html)?.[0]
+    expect(staleBlock).toBeTruthy()
+    expect(staleBlock).toContain('aria-live="polite"')
     expect(isDisabled(html, 'Format')).toBe(true)
     expect(isDisabled(html, 'Review changes')).toBe(true)
     expect(isDisabled(html, 'Apply')).toBe(true)

@@ -67,10 +67,11 @@ OpenCode/OpenCode Go는 `protocol_candidates`로 기본 API가 실패했을 때 
 
 ### 헤더
 
+- 모든 요청: `content-type: application/json`
 - Anthropic 프리셋: `x-api-key`, `anthropic-version: 2023-06-01`
-- 그 외: `Authorization: Bearer <key>`
-- OpenCode: `x-opencode-client` 계열 식별 헤더
-- 키가 비어 있으면 헤더를 넣지 않습니다.
+- 그 외: `Authorization: Bearer <key>` (Anthropic API 형식은 Bearer와 `anthropic-version: 2023-06-01`)
+- OpenCode Go: `x-opencode-session` 세션 식별 헤더와 `user-agent: cue/<version>` 헤더를 추가합니다.
+- 키가 비어 있으면 auth 헤더를 넣지 않습니다. Custom Anthropic 형식은 빈 루프백 키여도 `anthropic-version`을 보냅니다.
 
 ### 프로토콜 오버라이드 (Developer)
 
@@ -291,20 +292,20 @@ Cue는 OpenAI식 `role: "system"` 메시지를 따로 보내지 않습니다. **
 
 개발자 모드에서 6개 대상(`choice`, `choice_highlight`, `text`, `free`, `paraphrase`, `repair`)의 템플릿과 선택적 추가 지시문(`extraInstruction`)을 덮어쓸 수 있습니다. Rust `PromptOverrides`는 camelCase serde이며 빈/공백 템플릿은 `None`으로 처리합니다. 템플릿은 최대 32,000자, 추가 지시문은 최대 4,000자이고 초과 시 `config` 오류입니다(프론트 `mergeSettings`도 같은 상한을 적용).
 
-- 최종 프롬프트는 **렌더된 템플릿 + 추가 지시문 + 고정 footer** 순서입니다. 고정 안전·출력 규칙은 항상 마지막에 붙습니다.
-  - `choice`: `SCREENSHOT_RULES` + `{"answers":["X"]}` JSON 계약/규칙.
-  - `choice_highlight`: `SCREENSHOT_RULES` + `{"answers":["X"],"box":[...]}` 전용 계약/규칙.
-  - `text`/`free`: `SCREENSHOT_RULES` + 플레인 텍스트 출력 규칙.
+- 최종 프롬프트는 **렌더된 템플릿 + 추가 지시문 + 고정 footer** 순서입니다. 고정 footer는 항상 맨 끝에 붙고 템플릿 내용이나 플레이스홀더 값(예: 사용자 지시에 `SCREENSHOT_RULES` 문구가 들어간 경우)으로 억제할 수 없습니다. 템플릿에 규칙이 일부 있어도 필수 footer가 추가됩니다.
+  - `choice`: `Screenshot safety:\nSCREENSHOT_RULES` + `{"answers":["X"]}` JSON 계약/규칙.
+  - `choice_highlight`: `Screenshot safety:\nSCREENSHOT_RULES` + `{"answers":["X"],"box":[...]}` 전용 계약/규칙.
+  - `text`/`free`: `Screenshot safety:\nSCREENSHOT_RULES` + 템플릿에 없는 `Language`/`Level`(free는 `User instruction` 포함) 보강 + 플레인 텍스트 출력 규칙.
   - `paraphrase`: 고정 footer `Reply with only the rewritten answer.`
   - `repair`: 기본 제공 기본 템플릿은 비어 있고(`dev_prompt_defaults`도 빈 문자열), 사용자 오버라이드 템플릿이 있으면 `{raw}`를 치환(없으면 `Original response:` 보강)한 뒤 고정 문장 `Reply with ONLY the JSON object as instructed.`를 항상 붙입니다.
-- 기본 템플릿 + 고정 footer는 오버라이드가 없을 때의 기존 기본 프롬프트와 바이트 단위로 같습니다. `dev_prompt_defaults`는 편집 가능한 기본 템플릿만 반환하고 `repair`는 빈 문자열입니다.
+- `dev_prompt_defaults`는 편집 가능한 기본 템플릿만 반환합니다(`choice`/`choice_highlight`는 역할·작업 부분, `text`/`free`는 head만, `paraphrase`는 템플릿, `repair`는 빈 문자열). 기본 템플릿 + 고정 footer는 오버라이드가 없을 때의 기존 기본 프롬프트와 바이트 단위로 같고, 기본 템플릿을 그대로 오버라이드로 넣어도 모든 6개 대상에서 왕복 일치합니다.
 - 플레이스홀더는 요청마다 **한 번만** 치환하고 사용자 값/스크린샷 안의 중괄호는 재해석하지 않습니다.
   - `choice`/`choice_highlight`: `{cx}`, `{cy}`, `{w}`, `{h}`
   - `text`: 위 + `{language}`, `{level}`
   - `free`: 위 + `{instruction}`
   - `paraphrase`: `{text}`
   - `repair`: `{raw}` (최종 user instruction 안에서만)
-- 템플릿에 필수 플레이스홀더가 없으면 footer 앞에 보강 문구를 자동 추가합니다: 좌표 `Cursor: ({cx}, {cy}) in image {w}x{h}.`, `Language:`, `Level:`, `User instruction:`, `Answer:\n{text}`, `Original response:\n{raw}`. 알 수 없는 플레이스홀더와 리터럴 JSON 중괄호는 그대로 둡니다.
+- 템플릿에 필수 플레이스홀더가 없으면 보강 문구를 자동 추가합니다. 좌표 `Cursor: ({cx}, {cy}) in image {w}x{h}.`는 choice/choice_highlight/text/free에서 추가 지시문과 footer 앞에 붙고, `text`/`free`의 `Language:`/`Level:`/`User instruction:` 보강은 기본 프롬프트 순서를 유지하도록 고정 footer 안(스크린샷 안전 규칙 뒤, 출력 규칙 앞)에 들어갑니다. `Answer:\n{text}`와 `Original response:\n{raw}`는 각각 고정 footer 앞에 붙습니다. 알 수 없는 플레이스홀더와 리터럴 JSON 중괄호는 그대로 둡니다.
 - 추가 지시문은 비어 있지 않으면 `choice`/`choice_highlight`/`text`/`free`에서 고정 footer **앞에** `Additional instruction:\n...`으로 붙습니다.
 - 오버라이드는 primary, verifier, 같은 공급자 대체 모델, 대체 프로필, 스트리밍, 교정, 패러프레이즈 등 모든 요청 경로에 전달됩니다. `test_connection`은 프롬프트 오버라이드를 쓰지 않습니다.
 - 개발자 모드가 꺼져 있으면 `buildDevOverrides`가 `null`을 반환해 오버라이드가 전송되지 않습니다.
@@ -507,7 +508,7 @@ sequenceDiagram
   - URL은 쿼리 전체를 제거하고, 헤더는 허용 목록(`content-type`, `accept`, `anthropic-version`, `user-agent`, `authorization`, `x-api-key`, `x-goog-api-key`, `x-opencode-session`)만 저장하며 auth/session 값은 `<redacted>`입니다.
   - 비밀 값은 UTF-8 바이트 길이 8 이상(`s.len() >= 8`)이면 정확히 일치하는 부분을 치환하고, `Bearer ...`, `sk-...`, `AIza...`, `key=...`, `token=...` 패턴도 마스킹합니다.
   - 요청/응답 본문과 오류는 마스킹 **후에** 상한으로 절단합니다.
-  - 스크린샷 포함이 OFF면 `data:image/...`, Anthropic `source.data`, Google `inline_data.data` 등 이미지 데이터를 `<image omitted>`으로 치환하고 제거 후 절단합니다. 옵션을 OFF로 바꾸면 기존 항목의 이미지도 즉시 제거합니다.
+  - 스크린샷 포함이 OFF면 `data:image/...`, Anthropic `source.data`, Google `inline_data.data` 등 이미지 데이터를 `<image omitted>`으로 치환하고 제거 후 절단합니다. 옵션을 OFF로 바꾸면 기존 항목의 이미지도 즉시 제거합니다. 스크린샷 포함이 ON이면 인식된 이미지 페이로드(`data:image/...`, `source.data`, `inline_data.data`/`inlineData.data`, `image_url.url`)를 패턴 마스킹에서 보존하고 나머지 텍스트·메타데이터·비밀은 계속 마스킹합니다.
 - 기록 범위: `kind`는 `generate`(비스트림 생성), `stream`(SSE), `models`(모델 목록 GET)입니다. 각 `post_once`/`post_stream_once` 시도(재시도·프로토콜 후보 포함)는 별도 항목이며 성공·HTTP 오류·파싱 실패·네트워크/타임아웃·빈 응답/비SSE 본문을 모두 남깁니다. 검증 모델, 같은 공급자 대체 모델, 대체 프로필, 교정, 패러프레이즈, 스트리밍 실패 후 비스트림, 연결 테스트, 모델 목록이 자동 기록됩니다.
 - 항목 필드: `seq`, `timestampMs`, `kind`, `preset`, `model`, `api`, `method`, `url`, `requestHeaders`, `requestBody`, `requestTruncated`, `status`, `responseBody`, `responseTruncated`, `error`, `durationMs`, `imageIncluded`. `TraceAttempt`의 비밀 값은 내부에만 보관하고 직렬화하지 않습니다.
 - UI는 `dev_trace_list`를 폴링(기본 3초, 스크린샷 포함 5초)하며 "새로고침 일시 중지"는 UI 폴링만 멈춥니다. 복사/내보내기(`developerTrace.ts`)는 `stripTraceImagesFromEntry`/`buildTraceExport`로 모든 이미지 데이터를 제거하며, `startup.ts`가 effective 옵션 변경 시에만 `dev_trace_set_options`를 호출합니다(오버레이 웹뷰 제외).

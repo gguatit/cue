@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { defaults, mergeSettings, type DeveloperSettings } from '../../stores/settings'
-import DeveloperTab, { DeveloperPanels } from './DeveloperTab'
+import { defaults, mergeSettings, useSettings, type DeveloperSettings } from '../../stores/settings'
+import DeveloperTab, { DeveloperPanels, DeveloperTabView } from './DeveloperTab'
 import SettingsJsonSection, {
   validateRawSettingsJson,
 } from './developer/SettingsJsonSection'
@@ -34,6 +34,31 @@ describe('DeveloperTab', () => {
     expect(html).not.toContain('role="dialog"')
     for (const heading of SECTION_HEADINGS) {
       expect(html).not.toContain(heading)
+    }
+  })
+
+  it('shows a container-level run-in-the-Cue-app notice and no active editors outside Tauri', () => {
+    useSettings.setState({
+      ...defaults,
+      language: 'ko',
+      developer: developer({ enabled: true }),
+    })
+    try {
+      const container = renderToStaticMarkup(<DeveloperTab />)
+      expect(container).toContain('Cue 앱에서 실행하세요')
+      for (const heading of SECTION_HEADINGS) {
+        expect(container).not.toContain(heading)
+      }
+      const enabled = renderToStaticMarkup(
+        <DeveloperTabView developer={developer({ enabled: true })} onChange={vi.fn()} />,
+      )
+      expect(enabled).toContain('Cue 앱에서 실행하세요')
+      expect(enabled).toContain('개발자 모드가 켜져 있습니다')
+      for (const heading of SECTION_HEADINGS) {
+        expect(enabled).not.toContain(heading)
+      }
+    } finally {
+      useSettings.setState({ ...defaults, language: 'ko' })
     }
   })
 
