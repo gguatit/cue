@@ -4,6 +4,7 @@ import {
   MAX_CAPABILITIES,
   capabilityKey,
   capabilityStale,
+  clearCapabilities,
   getCapability,
   loadCapabilities,
   setVisionCapability,
@@ -63,5 +64,25 @@ describe('model capabilities', () => {
     expect(capabilityKey('custom', 'http://a/v1', 'm')).not.toBe(
       capabilityKey('opencode', 'http://a/v1', 'm'),
     )
+  })
+
+  it('clears every stored capability', () => {
+    setVisionCapability('custom', 'http://127.0.0.1:11434/v1', 'vision-model', true, 100)
+    clearCapabilities()
+    expect(loadCapabilities()).toEqual({})
+    expect(localStorage.getItem(CAPABILITIES_KEY)).toBeNull()
+  })
+
+  it('ignores storage failures while clearing capabilities', () => {
+    setVisionCapability('custom', 'http://127.0.0.1:11434/v1', 'vision-model', true, 100)
+    const original = localStorage.removeItem
+    localStorage.removeItem = () => {
+      throw new Error('blocked')
+    }
+    try {
+      expect(() => clearCapabilities()).not.toThrow()
+    } finally {
+      localStorage.removeItem = original
+    }
   })
 })

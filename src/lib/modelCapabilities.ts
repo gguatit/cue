@@ -76,3 +76,12 @@ export function capabilityStale(
 ): boolean {
   return now - capability.checkedAt > ttl
 }
+
+export function clearCapabilities(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(CAPABILITIES_KEY)
+  } catch {
+    // Capability hints are optional; ignore storage failures.
+  }
+}
