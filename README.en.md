@@ -156,6 +156,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full structure and [doc
 - **Cue Air**: starts a temporary local server and QR code. Opening the QR on a phone on the same Wi-Fi shows only the latest answer. The Lab's `Regenerate server` button rotates the QR and token; the phone page shows connection state, last update and a copy button. No account, cloud, or history; stopping the feature or quitting the app stops the server. Local HTTP is not encrypted, so do not share the QR.
 - Experimental features either graduate to a normal tab after real-use validation or are removed. **Cursor-anchored answers** moved to **Mode → Descriptive answer position → Next to cursor** in 0.6.0.
 
+### Developer
+
+- **Developer mode**: turn it on explicitly in **Settings → Developer** after confirming the warning. It starts OFF and is not a security boundary. You can hide and restore the warning.
+- **Settings and request editors**: edit, diff, and apply the full settings document or the `provider`, `answer`, `free`, and `privacy` request settings as JSON. Secret-like keys and administrator mode changes are rejected, and changes go through the shared confirmation dialog.
+- **Prompts and protocols**: adjust per-target prompt templates and the additional instruction, and set a protocol override only for a Custom primary or fallback profile. Fixed safety/output rules and length limits still apply.
+- **Preview, diagnostics, and maintenance**: inspect a request preview built by the real builder (keys and URLs redacted, images omitted, no network request), copy allowlisted runtime diagnostics, and run maintenance tools that reuse existing Cue actions.
+- **AI raw trace**: OFF by default; when enabled it records recent requests **in memory only**. URL queries are removed, keys and auth values are redacted, images are omitted by default, and size caps apply. Nothing is saved to disk, settings, or profiles automatically, and nothing is uploaded. Copy and export (`cue-trace.json`) also strip screenshot images.
+
 ### Updates and UI
 
 - **Automatic update check**: checks signed GitHub Releases. Auto-check can be disabled; installation starts only after user confirmation.
@@ -288,6 +296,7 @@ Cue's stealth features are meant to make the app **less conspicuous**, not to gu
 - **Custom URLs**: HTTPS or loopback HTTP only; the HTTP client does not follow redirects.
 - **Settings export**: never includes API keys.
 - **History**: answer history and error logs are local.
+- **Developer trace**: memory-only and OFF by default. It never includes API keys, strips screenshot images from copy/export, and has no automatic persistence or upload.
 - **Capture protection**: if protection cannot be applied, Cue does not show the answer.
 
 ## Architecture

@@ -13,6 +13,22 @@ Cue는 아래 API 형식을 공급자별 분기(`api_for`, `build_body`, `extrac
 | Ollama | OpenAI Chat | http://127.0.0.1:11434/v1 | 없음 | 모델에 따름 | 서술형 지원 | base64 이미지 |
 | LM Studio | OpenAI Chat | http://127.0.0.1:1234/v1 | 없음 | 모델에 따름 | 서술형 지원 | 비전 모델 필요 |
 
+## Developer 프로토콜 오버라이드
+
+Developer 탭의 프로토콜 오버라이드(`auto | chat | responses | anthropic | google`)는 **Custom 주 프로필과 Custom 대체 프로필에만** 적용됩니다. 내장 프리셋은 `auto`만 허용하며 다른 값을 지정하면 `config` 오류로 거부됩니다. 모델 목록 요청(`list_models`)은 오버라이드를 무시하고 기존 `/models` 요청을 유지합니다.
+
+| 오버라이드 | Custom 직접 경로 | 헤더/인증 | 스트리밍 | 비고 |
+|---|---|---|---|---|
+| `auto` | Custom은 Chat (`{base}/chat/completions`), 내장 프리셋은 모델/프리셋 라우팅 | 프리셋별 | 서술형·자유 모드 | 기본값. 내장 프리셋은 공식 게이트웨이 경로 유지 |
+| `chat` | `{base}/chat/completions` | 키 있을 때 `Authorization: Bearer` | `stream: true` | Chat 본문은 `temperature: 0` 포함. 공식 OpenAI 프리셋만 `stream_options.include_usage` 추가 |
+| `responses` | `{base}/responses` | 키 있을 때 `Authorization: Bearer` | `stream: true` | 네이티브 본문이라 `temperature` 미전송 |
+| `anthropic` | `{base}/messages` | 키 있을 때 `x-api-key`, 항상 `anthropic-version: 2023-06-01` | `stream: true` | 빈 루프백 키여도 `anthropic-version`은 전송, `temperature` 미전송 |
+| `google` | `{base}/models/{model}:generateContent` | 키 있을 때 `x-goog-api-key` | `:streamGenerateContent` + `alt=sse` | 모델 세그먼트는 `%`, `/`, `?`, `#`, `:`, 공백 등을 퍼센트 인코딩하고 기본 쿼리는 보존. `temperature` 미전송 |
+
+- `endpoint_for`/`endpoint_for_stream`/`request_headers`/`api_headers`가 실제 요청과 미리보기·트레이스에 함께 사용됩니다.
+- `validate_base_url`, `validate_local_only`, `key_may_be_empty`(Custom 루프백만 빈 키 허용), 리다이렉트 미추적, `merge_extra` 예약 필드(`temperature`, `model`, `messages`, `input`, `contents`, `stream`, `stream_options`) 규칙은 오버라이드로 변경되지 않습니다.
+- 연결 테스트(`test_connection`)는 유효한 Custom 프로토콜 오버라이드를 따르며, 내장 프리셋의 공식 엔드포인트·경로는 바뀌지 않습니다.
+
 ## 확인 기준
 
 - 비전: 이미지 입력을 받는 모델만 사용합니다.

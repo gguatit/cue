@@ -72,6 +72,23 @@ OpenCode/OpenCode Go는 `protocol_candidates`로 기본 API가 실패했을 때 
 - OpenCode: `x-opencode-client` 계열 식별 헤더
 - 키가 비어 있으면 헤더를 넣지 않습니다.
 
+### 프로토콜 오버라이드 (Developer)
+
+개발자 모드에서만 Custom 주 프로필과 Custom 대체 프로필에 프로토콜을 지정할 수 있습니다. 값은 `auto | chat | responses | anthropic | google`이며 잘못된 값은 `config` 오류입니다. `resolve_protocol`은 `custom`이 아닌 프리셋에 `auto` 이외의 값이 오면 `config` 오류로 거부하고, 내장 프리셋은 항상 공식 게이트웨이/엔드포인트 경로를 유지합니다.
+
+| 오버라이드 | Custom 직접 경로 | 헤더 | 비고 |
+|---|---|---|---|
+| `chat` | `{base}/chat/completions` | 키 있을 때 `Authorization: Bearer` | `temperature: 0` 포함, 스트림 시 `stream: true` |
+| `responses` | `{base}/responses` | 키 있을 때 `Authorization: Bearer` | `temperature` 미포함, 스트림 시 `stream: true` |
+| `anthropic` | `{base}/messages` | 키 있을 때 `x-api-key`, 항상 `anthropic-version: 2023-06-01` | `temperature` 미포함, 스트림 시 `stream: true` |
+| `google` | `{base}/models/{encoded model}:generateContent` | 키 있을 때 `x-goog-api-key` | 모델 세그먼트 퍼센트 인코딩, 스트림은 `:streamGenerateContent`에 `alt=sse` 추가(기본 쿼리 보존) |
+| `auto` | 모델/프리셋 라우팅(`api_for`) | 프리셋별 | Custom 기본은 Chat, OpenCode는 후보 순차 시도 |
+
+- 빈 키 허용 규칙(`key_may_be_empty`)은 Custom 루프백에만 적용됩니다. Anthropic 형식은 빈 루프백 키여도 `anthropic-version` 헤더를 항상 보내고, 키가 없으면 `x-api-key`/`x-goog-api-key`/`Authorization`을 생략합니다.
+- Anthropic·Google·Responses 네이티브 본문은 `temperature`를 넣지 않습니다. `extraJson`의 `temperature`도 `merge_extra`가 거부합니다.
+- `list_models`는 프로토콜 오버라이드를 무시하고 기존 `/models` 요청을 유지합니다. 연결 테스트(`test_connection`)는 유효한 Custom 프로토콜 오버라이드를 따릅니다.
+- `validate_base_url`, `validate_local_only`, 리다이렉트 미추적, `merge_extra` 예약 필드 규칙은 오버라이드로 바뀌지 않습니다. 요청 미리보기와 트레이스도 같은 빌더/헤더 함수를 사용합니다.
+
 ## 3. 요청 본문
 
 `build_body`가 공급자별 본문을 만듭니다.
@@ -270,6 +287,28 @@ Cue는 OpenAI식 `role: "system"` 메시지를 따로 보내지 않습니다. **
 - 다시 실패하면 `parse` 오류입니다.
 - 교정 요청과 원래 요청의 사용량을 합산합니다.
 
+### 프롬프트 오버라이드 (Developer)
+
+개발자 모드에서 6개 대상(`choice`, `choice_highlight`, `text`, `free`, `paraphrase`, `repair`)의 템플릿과 선택적 추가 지시문(`extraInstruction`)을 덮어쓸 수 있습니다. Rust `PromptOverrides`는 camelCase serde이며 빈/공백 템플릿은 `None`으로 처리합니다. 템플릿은 최대 32,000자, 추가 지시문은 최대 4,000자이고 초과 시 `config` 오류입니다(프론트 `mergeSettings`도 같은 상한을 적용).
+
+- 최종 프롬프트는 **렌더된 템플릿 + 추가 지시문 + 고정 footer** 순서입니다. 고정 안전·출력 규칙은 항상 마지막에 붙습니다.
+  - `choice`: `SCREENSHOT_RULES` + `{"answers":["X"]}` JSON 계약/규칙.
+  - `choice_highlight`: `SCREENSHOT_RULES` + `{"answers":["X"],"box":[...]}` 전용 계약/규칙.
+  - `text`/`free`: `SCREENSHOT_RULES` + 플레인 텍스트 출력 규칙.
+  - `paraphrase`: 고정 footer `Reply with only the rewritten answer.`
+  - `repair`: 편집 가능한 기본 템플릿이 없고 고정 문장 `Reply with ONLY the JSON object as instructed.`만 적용됩니다.
+- 기본 템플릿 + 고정 footer는 오버라이드가 없을 때의 기존 기본 프롬프트와 바이트 단위로 같습니다. `dev_prompt_defaults`는 편집 가능한 기본 템플릿만 반환하고 `repair`는 빈 문자열입니다.
+- 플레이스홀더는 요청마다 **한 번만** 치환하고 사용자 값/스크린샷 안의 중괄호는 재해석하지 않습니다.
+  - `choice`/`choice_highlight`: `{cx}`, `{cy}`, `{w}`, `{h}`
+  - `text`: 위 + `{language}`, `{level}`
+  - `free`: 위 + `{instruction}`
+  - `paraphrase`: `{text}`
+  - `repair`: `{raw}` (최종 user instruction 안에서만)
+- 템플릿에 필수 플레이스홀더가 없으면 footer 앞에 보강 문구를 자동 추가합니다: 좌표 `Cursor: ({cx}, {cy}) in image {w}x{h}.`, `Language:`, `Level:`, `User instruction:`, `Answer:\n{text}`, `Original response:\n{raw}`. 알 수 없는 플레이스홀더와 리터럴 JSON 중괄호는 그대로 둡니다.
+- 추가 지시문은 비어 있지 않으면 `choice`/`choice_highlight`/`text`/`free`에서 고정 footer **앞에** `Additional instruction:\n...`으로 붙습니다.
+- 오버라이드는 primary, verifier, 같은 공급자 대체 모델, 대체 프로필, 스트리밍, 교정, 패러프레이즈 등 모든 요청 경로에 전달됩니다. `test_connection`은 프롬프트 오버라이드를 쓰지 않습니다.
+- 개발자 모드가 꺼져 있으면 `buildDevOverrides`가 `null`을 반환해 오버라이드가 전송되지 않습니다.
+
 ## 5. 요청 수명 주기
 
 ```mermaid
@@ -295,6 +334,19 @@ sequenceDiagram
 ```
 
 실험실 하이라이트가 켜진 객관식은 `request_answers_highlight`가 같은 재시도·프로토콜 후보·교정 흐름을 사용하면서 `HighlightBox`를 함께 반환합니다.
+
+### 요청 미리보기 (Developer)
+
+`dev_preview_request`는 실제 요청 경로와 같은 검증·빌더를 사용해 **네트워크 호출 없이** 요청을 구성합니다(`ai::build_preview`).
+
+- `validate_local_only`/`validate_base_url`, 프로토콜 오버라이드 해석, `merge_extra` 검증을 실제 요청과 동일하게 수행합니다. 오류 코드도 기존 `config`, `extra`, `local_only`만 사용합니다.
+- 모드 우선순위: `mode == "free"` → free, 그다음 `answer_type == "text"` → text, 그 외 choice. 스트림 본문은 `stream && !paraphrase`일 때만 만듭니다.
+- 샘플 커서/크기는 `(0, 0, 1920, 1080)` 고정이며 `Sample cursor/size used` note를 표시합니다.
+- 키는 `secrets::get_key`로 읽되 반환 구조체/직렬화 결과에 절대 넣지 않습니다. `keyAvailable`은 저장된 키가 있거나 `key_may_be_empty`이면 true이고, 키가 없어도 미리보기는 성공하며 `No API key stored; request will fail` 또는 `No API key needed for loopback endpoint` note를 붙입니다.
+- 헤더는 실제 헤더 빌더로 만들되 auth 값은 `<redacted>`로 바꾸고, 키가 없어도 헤더 이름/형태를 보여 주려고 placeholder 키로 형태만 만든 뒤 값을 지웁니다. `anthropic-version` 등 비밀이 아닌 헤더는 실제 값을 유지합니다.
+- URL은 민감한 쿼리(`key`, `api_key`, `apikey`, `token`, `access_token`, `auth`, `password`, `secret`, `sig`, `signature`, 대소문자 무시)의 값만 마스킹하고 `alt=sse`, `api-version` 등은 유지합니다.
+- 이미지 base64는 항상 `<image omitted>`로 치환합니다. 패러프레이즈는 첫 요청만 표시하고 `Paraphrase adds an extra request` note로 추가 요청을 알립니다.
+- 미리보기 note는 Rust가 만든 5개 문자열을 UI `localizePreviewNote`가 번역하며, 새 note를 추가하면 `src/developerI18n.test.ts`와 로케일에도 추가합니다.
 
 ## 6. 재시도와 실패 처리
 
@@ -386,10 +438,13 @@ sequenceDiagram
 - HTTP 클라이언트는 리다이렉트를 추적하지 않습니다.
 - 키 없는 요청은 `custom` + 루프백 URL에만 허용합니다.
 - API 키는 Windows 자격증명 관리자에만 저장합니다.
-- 로그·설정 내보내기·프로필에 키를 포함하지 않습니다.
+- 로그·설정 내보내기·프로필·트레이스·미리보기·진단에 키를 포함하지 않습니다.
 - `extraJson`은 예약 키를 덮어쓸 수 없습니다.
 - `privacy.localOnly`가 켜져 있으면 Custom 루프백 주소를 제외한 모든 AI 요청·연결 테스트·모델 목록 요청을 `local_only` 오류로 차단합니다.
 - 대체 프로필도 같은 URL·키 검증을 따르며, 로컬 전용 모드에서는 루프백 대체 프로필만 허용합니다.
+- 프로토콜 오버라이드는 Custom 프로필에만 허용하며 내장 프리셋의 공식 엔드포인트·경로를 바꾸지 않습니다.
+- 개발자 모드는 보안 경계가 아닙니다. 경고 게이트와 기본 OFF를 유지하며, 개발자 설정 JSON 적용은 관리자 모드 변경과 비밀 유사 키를 거부합니다.
+- 원시 트레이스는 메모리 전용이고 자동 저장·업로드가 없으며, 복사/내보내기에서 이미지 데이터와 API 키를 제거합니다. 플레이스홀더·프롬프트 오버라이드는 고정 안전·출력 footer와 상한을 우회하지 못합니다.
 
 ## 13. 한계
 
@@ -398,6 +453,8 @@ sequenceDiagram
 - 공급자마다 토큰 필드·스트리밍 형식·오류 본문이 다릅니다.
 - 하드웨어 캡처 장치는 `WDA_EXCLUDEFROMCAPTURE`의 적용을 받지 않습니다.
 - 서술형은 오버레이 전용이고 클릭 통과이므로 매우 긴 글은 잘릴 수 있습니다.
+- 트레이스 마스킹은 비밀 패턴(`sk-`, `AIza`, `Bearer`, `key=`, `token=` 등)을 포함해 보수적으로 동작하므로 정상 본문 일부가 `<redacted>`/`<image omitted>`로 바뀔 수 있습니다. 8바이트 미만의 비밀은 패턴 마스킹에만 의존하고, URL 경로/userinfo는 비밀이 일치하지 않으면 유지됩니다. 봉투(escape layer)와 중첩 JSON은 방어 깊이(4단계) 한도 안에서만 스크럽합니다.
+- 원시 트레이스는 메모리 전용이므로 앱을 종료하면 사라지고, 스크린샷 포함 모드에서는 본문 상한이 커지고 항목 수가 5개로 제한됩니다.
 
 ## 14. 코드 맵
 
@@ -424,9 +481,44 @@ sequenceDiagram
 | `text_with_fallback` | 서술형 대체 모델 |
 | `free_with_fallback` | 자유 모드 대체 모델 |
 | `streamed_text` | 오버레이 스트리밍 오케스트레이션 |
+| `resolve_protocol`/`protocol_candidates` | Custom 전용 프로토콜 오버라이드 검증·후보 결정 |
+| `endpoint_for`/`endpoint_for_stream`/`api_headers` | Custom 직접 네이티브 경로·헤더 생성 |
+| `PromptOverrides`/`prompt_defaults`/`*_overrides` | 프롬프트 템플릿 오버라이드·footer·플레이스홀더 렌더링 |
+| `build_preview` | 실제 빌더 기반 요청 미리보기(마스킹·이미지 생략) |
+| `trace.rs::Trace` | 메모리 전용 원시 트레이스 링 버퍼·마스킹·generation |
+| `dev_prompt_defaults`/`dev_preview_request` | Developer 탭 프롬프트 기본값·요청 미리보기 커맨드 |
+| `dev_trace_set_options`/`dev_trace_list`/`dev_trace_clear` | 트레이스 옵션 동기화·스냅샷·비우기 커맨드 |
+| `runtime_diagnostics` | 오버레이·캡처·보호 상태 boolean 진단 커맨드 |
 
 ## 15. 공유 예산·capability·지연 계측
 
 - `capture_and_answer`는 작업 시작 시각을 기준으로 `request_*_from` 함수에 같은 `started`를 전달합니다. 재시도, OpenCode 프로토콜 대체, 대체 모델, 스트리밍 실패 후 비스트림 전환까지 모두 하나의 `REQUEST_BUDGET`(90초) 안에서 동작합니다.
 - `src/lib/modelCapabilities.ts`는 `preset | baseUrl | model` 키로 비전 검사 결과와 확인 시각을 localStorage `cue-model-capabilities`에 저장합니다. 연결 테스트 결과와 실제 답변 성공이 기록되며 30일이 지나면 오래된 결과로 표시합니다.
 - `AnswerPayload`의 `timings`는 `captureMs`, `requestMs`, `firstTokenMs`, `totalMs`를 담고, `fallback`은 대체 모델을 실제로 사용한 경우에만 `true`로 직렬화됩니다. 프론트는 이 값을 마지막 요청과 답변 기록에 보관합니다.
+
+## 16. Developer 원시 트레이스·진단·유지보수
+
+### 원시 트레이스 (`trace.rs`)
+
+- `AppState.ai_trace`의 프로세스 메모리 링 버퍼입니다. 디스크·localStorage·프로필·설정 내보내기에 저장하지 않고 서버 업로드·텔레메트리도 없습니다. 기본 OFF이며 OFF일 때는 수집·할당 자체를 하지 않습니다.
+- 트레이스 OFF, 개발자 모드 OFF, 패닉 클리어, 앱 종료 시 비웁니다. `set_options`/`clear`는 generation을 올리고, 진행 중 요청의 `TraceAttempt`는 generation이 다르면 결과를 버립니다.
+- 상한: 기본 항목 30개(5~100), 일반 본문 64KiB, 스크린샷 포함 시 본문 2MiB, 스크린샷 항목 최대 5개, 전체 8MiB. 삽입 후 오래된 항목부터 제거해 상한을 유지하고 스냅샷은 최신 항목부터 반환합니다.
+- 마스킹:
+  - URL은 쿼리 전체를 제거하고, 헤더는 허용 목록(`content-type`, `accept`, `anthropic-version`, `user-agent`, `authorization`, `x-api-key`, `x-goog-api-key`, `x-opencode-session`)만 저장하며 auth/session 값은 `<redacted>`입니다.
+  - 비밀 값은 8자 이상이면 정확히 일치하는 부분을 치환하고, `Bearer ...`, `sk-...`, `AIza...`, `key=...`, `token=...` 패턴도 마스킹합니다.
+  - 요청/응답 본문과 오류는 마스킹 **후에** 상한으로 절단합니다.
+  - 스크린샷 포함이 OFF면 `data:image/...`, Anthropic `source.data`, Google `inline_data.data` 등 이미지 데이터를 `<image omitted>`으로 치환하고 제거 후 절단합니다. 옵션을 OFF로 바꾸면 기존 항목의 이미지도 즉시 제거합니다.
+- 기록 범위: `kind`는 `generate`(비스트림 생성), `stream`(SSE), `models`(모델 목록 GET)입니다. 각 `post_once`/`post_stream_once` 시도(재시도·프로토콜 후보 포함)는 별도 항목이며 성공·HTTP 오류·파싱 실패·네트워크/타임아웃·빈 응답/비SSE 본문을 모두 남깁니다. 검증 모델, 같은 공급자 대체 모델, 대체 프로필, 교정, 패러프레이즈, 스트리밍 실패 후 비스트림, 연결 테스트, 모델 목록이 자동 기록됩니다.
+- 항목 필드: `seq`, `timestampMs`, `kind`, `preset`, `model`, `api`, `method`, `url`, `requestHeaders`, `requestBody`, `requestTruncated`, `status`, `responseBody`, `responseTruncated`, `error`, `durationMs`, `imageIncluded`. `TraceAttempt`의 비밀 값은 내부에만 보관하고 직렬화하지 않습니다.
+- UI는 `dev_trace_list`를 폴링(기본 3초, 스크린샷 포함 5초)하며 "새로고침 일시 중지"는 UI 폴링만 멈춥니다. 복사/내보내기(`developerTrace.ts`)는 `stripTraceImagesFromEntry`/`buildTraceExport`로 모든 이미지 데이터를 제거하며, `startup.ts`가 effective 옵션 변경 시에만 `dev_trace_set_options`를 호출합니다(오버레이 웹뷰 제외).
+
+### 런타임 진단 (`runtime_diagnostics`)
+
+- `runtime_diagnostics`는 `overlayCreated`, `overlayReady`, `captureInFlight`, `preCaptureCached`, `contentProtection`, `cueAirEnabled` boolean만 반환합니다.
+- `developerDiagnostics.ts`는 허용 목록으로만 스냅샷을 만듭니다: 앱 버전·UI 언어·테마·accent·Tauri 여부·userAgent·자동 업데이트 확인·생성 시각, 공급자 preset·정제된 baseUrl(host+path, 쿼리/해시/userinfo 제거)·model·answerType·flags·localOnly·keySaved, Cue Air `{enabled, lan, port}`만. `extraJson`, 답변 텍스트, API 키, 토큰 값, Cue Air URL/QR/token은 포함하지 않습니다.
+- 진단 복사는 사용자 클릭 시 로컬 클립보드로만 복사하며 네트워크 요청을 보내지 않습니다.
+
+### 유지보수
+
+- 기존 Cue 액션만 재사용합니다: 런타임 설정 재적용, 입력 훅 재연결, 업데이트 임시 파일 정리, capability 캐시 비우기, 답변 기록·오류 로그·프로필·개발자 설정·전체 설정 초기화. 파괴적 작업은 확인 대화상자를 거칩니다.
+- 셸/CLI 실행, `taskkill`/`sc`/`schtasks`, 관리자 모드 자동 UAC, 방어구/업데이트/보호 복구 같은 관리자 동작은 Developer 탭에서 호출하지 않습니다.

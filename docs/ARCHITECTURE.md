@@ -60,7 +60,10 @@ Cue는 **main**과 **overlay** 두 개의 Tauri 웹뷰를 사용합니다.
 ### 프론트엔드 경계
 
 - `src/App.tsx`: main/overlay label 분기, 온보딩/설정 전환.
-- `src/views/settings/*`: 설정 탭. `SettingsHome`이 사이드바와 lazy 탭을 담당합니다.
+- `src/views/settings/*`: 설정 탭. `SettingsHome`이 사이드바와 lazy 탭(`DeveloperTab` 포함)을 담당합니다.
+- `src/views/settings/DeveloperTab.tsx`, `src/views/settings/developer/*`: Developer 탭. `DeveloperGate`/`DeveloperWarningDialog`, `SettingsJsonSection`, `RequestJsonSection`, `PromptProtocolSection`, `RequestPreviewSection`, `TraceViewer`/`TraceDetail`, `DiagnosticsSection`, `MaintenanceSection`, `useSettingsApply`.
+- `src/components/JsonEditor*.tsx`, `src/lib/jsonDraft.ts`, `src/components/WarningCallout.tsx`: JSON 편집·변경 비교·공통 경고 UI.
+- `src/lib/settingsApply.ts`, `developerSettings.ts`, `developerTrace.ts`, `developerDiagnostics.ts`, `developerMaintenance.ts`: 설정 적용 공용 경로와 Developer 탭의 순수 로직.
 - `src/overlay/*`: 오버레이 UI와 스트리밍 페이싱.
 - `src/lib/tauri.ts`: **유일한 invoke 래퍼**. 컴포넌트가 직접 invoke하지 않습니다.
 - `src/stores/settings.ts`: zustand persist 설정.
@@ -144,6 +147,27 @@ global shortcut / mouse hook
     → 같은 요청 안에서 비스트림 1회
     → 둘 다 실패: 오버레이 숨김
 ```
+
+### Developer 탭과 원시 트레이스
+
+Developer 탭은 설정 → **Developer**에 항상 보이지만 내용은 개발자 모드(`developer.enabled`, 기본 OFF)를 경고 확인 후 켜야 열립니다. 개발자 모드는 보안 경계가 아니며, 꺼져 있으면 오버라이드를 Rust로 보내지 않습니다.
+
+| 영역 | 구현 |
+|---|---|
+| 게이트·경고 | `DeveloperGate`, `DeveloperWarningDialog` — `showWarnings`, "다시 보지 않기", 경고 복원 |
+| 설정 JSON | `SettingsJsonSection` → `serializeSettings`/`applyRawSettingsObject` → `validateAdminUnchanged` → `needsApplyConfirm` 확인 → `applySettingsPatch` |
+| 요청 설정 JSON | `RequestJsonSection` → `serializeRequestSettings`/`applyRequestSettingsSubset` — `provider`, `answer`, `free`, `privacy`만 필드 단위 병합 |
+| 프롬프트·프로토콜 | `PromptProtocolSection` — 6개 대상 템플릿(32,000자)·추가 지시문(4,000자), Custom 전용 프로토콜 오버라이드 |
+| 요청 미리보기 | `dev_preview_request` → `ai::build_preview` — 실제 빌더 사용, 키/URL 마스킹, 이미지 생략, 네트워크 호출 없음 |
+| 원시 트레이스 | `AppState.ai_trace` (`trace.rs`) — 메모리 전용 링 버퍼, 기본 OFF, `dev_trace_set_options`/`dev_trace_list`/`dev_trace_clear` |
+| 런타임 진단 | `runtime_diagnostics` + 기존 읽기 전용 명령 → `developerDiagnostics.ts` 허용 목록 스냅샷 |
+| 유지보수 | 기존 Cue 액션 재사용(런타임 재적용, 입력 훅 재연결, 임시 파일 정리, capability 캐시/기록/오류/프로필/설정 초기화), 파괴적 작업은 확인 |
+
+- 트레이스 항목은 `kind`(`generate`/`stream`/`models`), `method`, 쿼리 제거 URL, 허용 목록 헤더(비밀 값 `<redacted>`), 마스킹된 요청/응답 본문, 상태·오류·지연·`imageIncluded`를 가집니다. 재시도·교정·검증·대체·스트리밍·모델 목록·연결 테스트가 모두 기록됩니다.
+- `set_options`/`clear`는 generation을 올려 진행 중 요청이 비운 트레이스를 다시 채우지 못하게 합니다. OFF로 바뀌면 항목을 비우고, 스크린샷 OFF로 바뀌면 기존 본문의 이미지도 제거합니다.
+- `startup.ts`가 effective `(enabled, includeScreenshots, maxEntries)` 변경 시에만 `devTraceSetOptions`를 호출하며 오버레이 웹뷰에서는 생략합니다. 패닉 클리어와 종료 시 트레이스를 비웁니다.
+- 기본 상한: 항목 30개(5~100), 본문 64KiB(스크린샷 포함 시 2MiB), 스크린샷 항목 5개, 전체 8MiB. 트레이스는 디스크·localStorage·프로필·설정 내보내기에 저장되지 않으며, UI의 복사/내보내기는 이미지 데이터를 제거합니다.
+- 요청 미리보기·진단·트레이스 모두 API 키를 반환하지 않습니다. 진단은 메타데이터 허용 목록(키, `extraJson`, 답변 본문, 토큰, Cue Air URL 제외)만 복사합니다.
 
 ## 6. 출력 파이프라인
 
@@ -268,8 +292,9 @@ AnswerPayload
 `src/stores/settings.ts`는 zustand persist를 사용합니다.
 
 - 저장 키: `cue-settings`
-- 현재 버전: **32**
+- 현재 버전: **33**
 - `defaults` + `mergeSettings` + `version`을 함께 올려 마이그레이션합니다.
+- v33에서 추가된 `developer`는 모두 안전한 기본값(OFF, Auto, 빈 문자열)으로 복원되며 알 수 없는 필드는 버립니다. `rawLog.maxEntries`는 5~100(기본 30), 프롬프트 32,000자·추가 지시문 4,000자 상한입니다.
 
 주요 설정:
 
@@ -280,6 +305,7 @@ AnswerPayload
 - `answer`: language, level, showUsage
 - `display`: tray, overlay, flash, led, brightness, flashMs, badgeMs, textMs, textPosition; `led.key`, `trayIcons` (answer count 2–9, LED/brightness 1–9)
 - `experimental`: enabled, predictive, highlight, cueAir, clipboardOnly, provenance, showWarnings
+- `developer`: enabled, showWarnings, protocolOverride, fallbackProtocolOverride, rawLog { enabled, includeScreenshots, maxEntries }, promptOverrides { choice, choiceHighlight, text, free, paraphrase, repair }, extraInstruction
 - `stealth`: contentProtection, skipTaskbar, hideOnBlur, guard, meetingSafe, meetingPolicy, admin
 - `appearance`: theme, accent
 - `storage`: history, errors, clearOnQuit; `updates.autoCheck`
@@ -291,6 +317,8 @@ AnswerPayload
 - `cue-profiles` (`src/lib/settingsBackup.ts`)
 - `cue-update-check`
 - `src/stores/updates.ts`
+
+Developer 트레이스는 저장소가 아닙니다. `AppState.ai_trace`의 프로세스 메모리에만 존재하고 종료/OFF/패닉 클리어 시 사라집니다. 새 데이터베이스·파일·localStorage 키를 만들지 않습니다.
 
 ### 키 보관
 
@@ -334,7 +362,8 @@ AnswerPayload
 |---|---|
 | `src-tauri/src/main.rs` | CLI 모드, single-instance, setup, invoke 등록 |
 | `src-tauri/src/commands.rs` | invoke 커맨드, AppState, HTTP 클라이언트, 캡처·AI·출력 오케스트레이션 |
-| `src-tauri/src/ai.rs` | 프롬프트, 공급자 라우팅, HTTP, 파싱, 재시도, 스트리밍, 사용량 |
+| `src-tauri/src/ai.rs` | 프롬프트, 공급자 라우팅, 프로토콜/프롬프트 오버라이드, 요청 미리보기, HTTP, 파싱, 재시도, 스트리밍, 사용량 |
+| `src-tauri/src/trace.rs` | 메모리 전용 AI 원시 트레이스 링 버퍼, 마스킹, 상한, generation |
 | `src-tauri/src/capture.rs` | GDI 캡처, 커서 모니터, 축소, 크롭 |
 | `src-tauri/src/shortcut.rs` | 저수준 키보드·마우스 훅, 제스처 |
 | `src-tauri/src/windows.rs` | main/overlay 창, DPI, 스텔스, 캡처 보호 |
@@ -352,6 +381,10 @@ AnswerPayload
 | `src/lib/tauri.ts` | invoke 래퍼 |
 | `src/views/settings/*` | 설정 UI |
 | `src/views/settings/ExperimentalTab.tsx` | 실험실 경고·플래그·하이라이트 미리보기 |
+| `src/views/settings/DeveloperTab.tsx`, `developer/*` | Developer 탭 게이트·JSON 편집·프롬프트/프로토콜·미리보기·트레이스·진단·유지보수 |
+| `src/lib/settingsApply.ts`, `developerSettings.ts`, `jsonDraft.ts`, `developerTrace.ts`, `developerDiagnostics.ts`, `developerMaintenance.ts` | 설정 적용·Developer 순수 로직 |
+| `src/components/JsonEditor*.tsx`, `WarningCallout.tsx`, `ConfirmDialog.tsx` | JSON 편집기·경고·확인 UI |
+| `src/developerI18n.test.ts`, `src/locales/*` | Developer 문자열 커버리지와 5개 언어 사전 |
 | `src/overlay/*` | 오버레이·스트리밍 페이싱 |
 | `src/stores/*` | 설정·답변·업데이트 상태 |
 
@@ -366,14 +399,18 @@ AnswerPayload
 - **리다이렉트**: HTTP 클라이언트가 추적하지 않음.
 - **업데이트 서명**: 검증을 끄거나 느슨하게 하지 않음.
 - **설정 마이그레이션**: 기존 사용자 설정을 깨지 않음.
+- **Developer 모드**: 기본 OFF·경고 게이트, 보안 경계 아님. 꺼진 상태에서는 오버라이드를 전송하지 않음.
+- **트레이스**: 메모리 전용, 자동 저장·업로드 없음, 기본 OFF, 마스킹·상한·세대 무효화. 복사/내보내기에서 스크린샷 데이터 제거, API 키 미포함.
+- **Developer 편집**: JSON 적용은 관리자 모드 변경과 비밀 유사 키를 거부. 프로토콜 오버라이드는 Custom만, 프롬프트는 고정 footer·플레이스홀더 1회 치환·문자 상한 유지.
 - **실험 기능**: 기본 OFF, 실험실 경고·마스터 스위치 유지. 정식 탭으로 옮기기 전까지 실험실에 둔다. 미리 캡처·하이라이트는 입력 훅/좌표 지원에 따라 동작이 달라질 수 있다. 커서 밀착 답변은 0.6.0에서 표시 탭의 정식 위치로 이동했다.
 - **오류 코드**: 새 코드는 `src/i18n.ts::ERRORS`에 en/ko 쌍으로 추가.
 
 ## 14. 테스트 전략
 
 - TypeScript: `npm run check`, `npm test` (Vitest, node 환경, jsdom 없음).
+- `src/developerI18n.test.ts`가 Developer 소스의 `t(...)` 키와 SettingsHome의 Developer 라벨/설명, 미리보기 note를 스캔해 `ja`/`zh-CN`/`ru` 사전의 비어 있지 않은 항목을 검증합니다.
 - Rust: `cargo test --manifest-path src-tauri/Cargo.toml`.
-- UI: Vite dev 또는 빌드된 `dist`를 실제 렌더링해 확인.
+- UI: Vite dev 또는 빌드된 `dist`를 실제 렌더링해 확인. Developer 탭은 Tauri IPC가 필요하므로 실제 앱(`npm run tauri dev`)에서 수동 확인합니다.
 - Rust 테스트는 Windows API 없이 계산 가능한 순수 함수(좌표·크기·파서·URL 검증) 위주.
 - 컴포넌트 테스트는 `renderToStaticMarkup`으로 HTML 문자열을 검증합니다.
 - 실제 앱 동작은 `npm run tauri dev` 또는 설치된 앱에서 확인합니다.
