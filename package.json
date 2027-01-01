@@ -2,7 +2,7 @@
   "name": "cue",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "author": "kalpha",
   "type": "module",
   "scripts": {

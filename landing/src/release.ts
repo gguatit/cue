@@ -14,13 +14,13 @@ export interface ReleaseInfo {
 const GITHUB = 'https://github.com/gguatit/cue'
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  version: '1.8.0',
-  setupFile: 'Cue_1.8.0_x64-setup.exe',
-  setupSize: '303,612,800 bytes',
-  setupSha: '5B4BDB64EBD6FBC4A23037E8DA69400A3C54196E78F12744E6983A8DF4A71D38',
-  setupUrl: `${GITHUB}/releases/download/v1.8.0/Cue_1.8.0_x64-setup.exe`,
-  portableUrl: `${GITHUB}/releases/download/v1.8.0/cue.exe`,
-  releaseTagUrl: `${GITHUB}/releases/tag/v1.8.0`,
+  version: '1.8.1',
+  setupFile: 'Cue_1.8.1_x64-setup.exe',
+  setupSize: '303,613,220 bytes',
+  setupSha: '9C30C2EE57871E78D7739EC12A79909C3220D9CFCD70D3365785FA53379412D0',
+  setupUrl: `${GITHUB}/releases/download/v1.8.1/Cue_1.8.1_x64-setup.exe`,
+  portableUrl: `${GITHUB}/releases/download/v1.8.1/cue.exe`,
+  releaseTagUrl: `${GITHUB}/releases/tag/v1.8.1`,
   releasesUrl: `${GITHUB}/releases/latest`,
 }
 

@@ -1797,18 +1797,61 @@ pub fn dev_editor_write(kind: String, content: String) -> Result<String, String>
     Ok(path.to_string_lossy().into_owned())
 }
 
+fn developer_fallback_command(
+    open_with: bool,
+    open_with_available: bool,
+    target: &str,
+) -> (std::path::PathBuf, Vec<String>) {
+    if open_with {
+        if open_with_available {
+            (
+                crate::elevation::system32("OpenWith.exe"),
+                vec![target.to_string()],
+            )
+        } else {
+            (
+                crate::elevation::system32("rundll32.exe"),
+                vec!["shell32.dll,OpenAs_RunDLL".to_string(), target.to_string()],
+            )
+        }
+    } else {
+        (
+            crate::elevation::system32("notepad.exe"),
+            vec![target.to_string()],
+        )
+    }
+}
+
+fn open_developer_editor(path: &std::path::Path, open_with: bool) -> Result<(), String> {
+    let target = path.to_string_lossy().into_owned();
+    if crate::elevation::is_elevated() {
+        // Never launch a picked editor elevated against a user-writable temp file.
+        // Explorer hands the file to the user's non-elevated shell for the default app.
+        if open_with {
+            return Err("developer_file".into());
+        }
+        return explorer_open(&target).map_err(|_| "developer_file".to_string());
+    }
+    let verb = if open_with { "openas" } else { "open" };
+    if shell_open_verb(&target, verb).is_ok() {
+        return Ok(());
+    }
+    // Fresh Windows installs may have no .json association, so "open" fails.
+    let open_with_available = crate::elevation::system32("OpenWith.exe").exists();
+    let (program, args) = developer_fallback_command(open_with, open_with_available, &target);
+    std::process::Command::new(program)
+        .args(args)
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "developer_file".to_string())
+}
+
 #[tauri::command]
 pub fn dev_editor_open(kind: String, content: String, open_with: bool) -> Result<String, String> {
-    // An elevated ShellExecute would launch editors elevated against a user-writable temp file.
-    if crate::elevation::is_elevated() {
-        return Err("developer_file".into());
-    }
     let kind = DeveloperFileKind::parse(&kind)?;
     let path = write_developer_file(kind, &content)?;
-    let target = path.to_string_lossy();
-    shell_open_verb(&target, if open_with { "openas" } else { "open" })
-        .map_err(|_| "developer_file".to_string())?;
-    Ok(target.into_owned())
+    open_developer_editor(&path, open_with)?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -3501,6 +3544,23 @@ mod tests {
         write_developer_file_in(&dir, kind, &korean).unwrap();
         assert_eq!(read_developer_file_in(&dir, kind).unwrap(), Some(korean));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn developer_editor_falls_back_without_json_association() {
+        let target = r"C:\Temp\Cue\developer\settings.json";
+        let (program, args) = developer_fallback_command(false, true, target);
+        assert_eq!(program.file_name().unwrap(), "notepad.exe");
+        assert_eq!(args, vec![target.to_string()]);
+        let (program, args) = developer_fallback_command(true, true, target);
+        assert_eq!(program.file_name().unwrap(), "OpenWith.exe");
+        assert_eq!(args, vec![target.to_string()]);
+        let (program, args) = developer_fallback_command(true, false, target);
+        assert_eq!(program.file_name().unwrap(), "rundll32.exe");
+        assert_eq!(
+            args,
+            vec!["shell32.dll,OpenAs_RunDLL".to_string(), target.to_string()]
+        );
     }
 
     #[test]
