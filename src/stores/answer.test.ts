@@ -11,6 +11,7 @@ vi.mock('../lib/tauri', () => ({
   cancelAnswer: vi.fn().mockResolvedValue(undefined),
   clearClipboard: vi.fn().mockResolvedValue(undefined),
   publishCueAir: vi.fn().mockResolvedValue(undefined),
+  devEditorRemove: vi.fn().mockResolvedValue(undefined),
   devTraceClear: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('../lib/trayDisplay', () => ({
@@ -28,6 +29,7 @@ import {
   captureAndAnswer,
   clearClipboard,
   copyText,
+  devEditorRemove,
   devTraceClear,
   hideOverlay,
   meetingActive,
@@ -916,6 +918,7 @@ describe('answer store', () => {
       expect(clearClipboard).toHaveBeenCalled()
       expect(publishCueAir).toHaveBeenCalledWith('')
       expect(devTraceClear).toHaveBeenCalled()
+    expect(devEditorRemove).toHaveBeenCalled()
     })
 
     it('tray clear empties the phone answer', () => {

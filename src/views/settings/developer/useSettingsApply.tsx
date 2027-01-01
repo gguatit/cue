@@ -1,6 +1,5 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import ConfirmDialog from '../../../components/ConfirmDialog'
-import type { ApplyOutcome } from '../../../components/JsonEditor'
 import { useT } from '../../../i18n'
 import {
   applySettingsPatch,
@@ -10,6 +9,8 @@ import {
 import { useSettings, type Settings } from '../../../stores/settings'
 
 type Translate = (en: string, ko: string) => string
+
+export type ApplyOutcome = { ok: true } | { ok: false; cancelled?: boolean; error?: string }
 
 export function adminGuardMessage(t: Translate): string {
   return t(
@@ -52,6 +53,15 @@ export function useSettingsApply() {
   const t = useT()
   const [pending, setPending] = useState<Settings | null>(null)
   const resolveRef = useRef<((outcome: ApplyOutcome) => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      const resolve = resolveRef.current
+      resolveRef.current = null
+      resolve?.({ ok: false, cancelled: true })
+    },
+    [],
+  )
 
   const requestApply = useCallback(
     (next: Settings): Promise<ApplyOutcome> => {

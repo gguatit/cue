@@ -102,6 +102,17 @@ export function serializeRequestSettings(s: Settings): string {
   return JSON.stringify(requestSettingsSnapshot(s), null, 2)
 }
 
+export function serializePromptSettings(s: Settings): string {
+  return JSON.stringify(
+    {
+      ...s.developer.promptOverrides,
+      extraInstruction: s.developer.extraInstruction,
+    },
+    null,
+    2,
+  )
+}
+
 export function containsSecretLikeKeys(value: unknown): boolean {
   if (Array.isArray(value)) return value.some((item) => containsSecretLikeKeys(item))
   if (!isPlainObject(value)) return false
@@ -170,6 +181,68 @@ export function applyRequestSettingsSubset(
     ok: true,
     next: mergeSettings({ ...baseline, provider, answer, free, privacy }),
   }
+}
+
+const PROMPT_MAX = 32000
+const EXTRA_INSTRUCTION_MAX = 4000
+const PROMPT_DOCUMENT_KEYS = [...PROMPT_KEYS, 'extraInstruction'] as const
+
+export function applyPromptsObject(
+  current: Settings,
+  parsed: unknown,
+): { ok: true; next: Settings } | { ok: false; error: 'object' | 'unknown' | 'type' | 'length' } {
+  if (!isPlainObject(parsed)) return { ok: false, error: 'object' }
+  for (const key of Object.keys(parsed)) {
+    if (!(PROMPT_DOCUMENT_KEYS as readonly string[]).includes(key)) {
+      return { ok: false, error: 'unknown' }
+    }
+  }
+  for (const key of PROMPT_DOCUMENT_KEYS) {
+    const value = parsed[key]
+    if (value === undefined) continue
+    if (typeof value !== 'string') return { ok: false, error: 'type' }
+    if (value.length > (key === 'extraInstruction' ? EXTRA_INSTRUCTION_MAX : PROMPT_MAX)) {
+      return { ok: false, error: 'length' }
+    }
+  }
+  const baseline = plainSettings(current)
+  const promptOverrides = { ...baseline.developer.promptOverrides }
+  for (const key of PROMPT_KEYS) {
+    promptOverrides[key] = (parsed[key] as string | undefined) ?? ''
+  }
+  const extraInstruction = (parsed.extraInstruction as string | undefined) ?? ''
+  const next = mergeSettings({
+    ...baseline,
+    developer: {
+      ...baseline.developer,
+      promptOverrides,
+      extraInstruction,
+    },
+  })
+  return { ok: true, next }
+}
+
+export function resetRequestSettingsToDefaults(current: Settings): Settings {
+  const baseline = plainSettings(current)
+  return mergeSettings({
+    ...baseline,
+    provider: defaults.provider,
+    answer: defaults.answer,
+    free: defaults.free,
+    privacy: defaults.privacy,
+  })
+}
+
+export function resetPromptSettingsToDefaults(current: Settings): Settings {
+  const baseline = plainSettings(current)
+  return mergeSettings({
+    ...baseline,
+    developer: {
+      ...baseline.developer,
+      promptOverrides: defaults.developer.promptOverrides,
+      extraInstruction: '',
+    },
+  })
 }
 
 export function buildDevOverrides(s: Settings): DevOverrides | null {

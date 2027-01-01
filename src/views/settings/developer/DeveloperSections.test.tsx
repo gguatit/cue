@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaults, useSettings } from '../../../stores/settings'
+import { defaults, mergeSettings, useSettings } from '../../../stores/settings'
 import { useAnswer } from '../../../stores/answer'
-import type { PromptDefaults, RequestPreview } from '../../../lib/tauri'
+import type { RequestPreview } from '../../../lib/tauri'
 import { buildDeveloperDiagnostics, type DiagnosticsInput } from '../../../lib/developerDiagnostics'
 
 const mocks = vi.hoisted(() => ({
@@ -50,6 +50,11 @@ vi.mock('../../../lib/tauri', () => ({
   captureAndAnswer: vi.fn(),
   clearClipboard: vi.fn(),
   devTraceClear: vi.fn(),
+  devTraceSetOptions: vi.fn(),
+  devEditorOpen: vi.fn(),
+  devEditorWrite: vi.fn(),
+  devEditorReadFiles: vi.fn(),
+  devEditorRemove: vi.fn(),
   hideOverlay: vi.fn(),
   meetingActive: vi.fn(),
   publishCueAir: vi.fn(),
@@ -65,9 +70,9 @@ vi.mock('../../../lib/settingsApply', () => ({
 import PromptProtocolSection, {
   PromptProtocolView,
   effectiveProtocolOverride,
-  promptClearedMessage,
-  type PromptProtocolViewProps,
+  validatePromptsJson,
 } from './PromptProtocolSection'
+import { ExternalEditorView } from './ExternalEditorCard'
 import RequestPreviewSection, {
   RequestPreviewContent,
   RequestPreviewView,
@@ -183,51 +188,23 @@ describe('RequestPreviewSection', () => {
   })
 })
 
-const promptDefaults: PromptDefaults = {
-  choice: 'default choice',
-  choiceHighlight: 'default highlight',
-  text: 'default text',
-  free: 'default free',
-  paraphrase: 'default paraphrase',
-  repair: '',
-}
-
-function promptProps(patch: Partial<PromptProtocolViewProps> = {}): PromptProtocolViewProps {
-  return {
-    protocolOverride: 'auto',
-    fallbackProtocolOverride: 'auto',
-    primaryCustom: false,
-    fallbackCustom: false,
-    target: 'choice',
-    draft: '',
-    promptOverrides: structuredClone(defaults.developer.promptOverrides),
-    extraDraft: '',
-    defaults: promptDefaults,
-    defaultsLoading: false,
-    status: '',
-    error: null,
-    onProtocolChange: vi.fn(),
-    onFallbackProtocolChange: vi.fn(),
-    onTargetChange: vi.fn(),
-    onDraftChange: vi.fn(),
-    onApplyPrompt: vi.fn(),
-    onClearOverride: vi.fn(),
-    onLoadBuiltIn: vi.fn(),
-    onExtraDraftChange: vi.fn(),
-    onApplyExtra: vi.fn(),
-    ...patch,
-  }
+const protocolProps = {
+  protocolOverride: 'auto' as const,
+  fallbackProtocolOverride: 'auto' as const,
+  primaryCustom: false,
+  fallbackCustom: false,
+  onProtocolChange: vi.fn(),
+  onFallbackProtocolChange: vi.fn(),
 }
 
 describe('PromptProtocolSection', () => {
-  it('shows a run-in-the-Cue-app message outside Tauri without loading defaults', () => {
+  it('shows a run-in-the-Cue-app message outside Tauri', () => {
     const html = renderToStaticMarkup(<PromptProtocolSection />)
     expect(html).toContain('Cue 앱에서 실행하면 프롬프트와 프로토콜을 편집할 수 있습니다.')
-    expect(mocks.devPromptDefaults).not.toHaveBeenCalled()
   })
 
-  it('renders disabled protocol selectors for built-in profiles with hints and all prompt targets', () => {
-    const html = renderToStaticMarkup(<PromptProtocolView {...promptProps()} />)
+  it('renders disabled protocol selectors for built-in profiles with hints and no code editor', () => {
+    const html = renderToStaticMarkup(<PromptProtocolView {...protocolProps} />)
     const selects = html.match(/<select[^>]*>/g) ?? []
     expect(selects).toHaveLength(2)
     for (const select of selects) expect(select).toMatch(/\sdisabled(?:=""|\s|>)/)
@@ -236,31 +213,19 @@ describe('PromptProtocolSection', () => {
     expect(html).toContain('기본 제공 프리셋은 항상 자동 프로토콜을 사용합니다.')
     expect(html).toContain('모델 목록 요청은 프로토콜 재정의의 영향을 받지 않습니다.')
     expect(html).toContain('기본 제공 프리셋은 항상 자동을 사용합니다.')
-    expect(html).toContain('프롬프트 대상')
-    expect(html).toContain('객관식')
-    expect(html).toContain('객관식 + 하이라이트')
-    expect(html).toContain('서술형')
-    expect(html).toContain('자유 모드')
-    expect(html).toContain('패러프레이즈')
-    expect(html).toContain('응답 복구')
-    expect(html).toContain('플레이스홀더: {cx}, {cy}, {w}, {h}')
-    expect(html).toContain('고정 안전·출력 규칙은 항상 추가됩니다')
-    expect(html).toContain('기본값 불러오기')
-    expect(html).toContain('프롬프트 적용')
-    expect(html).toContain('재정의 지우기')
-    expect(html).toContain('추가 지시문')
-    expect(html).toContain('지시문 적용')
+    expect(html).toContain('프롬프트와 프로토콜')
+    expect(html).not.toContain('<textarea')
   })
 
   it('enables protocol selectors only for custom profiles', () => {
     const bothCustom = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ primaryCustom: true, fallbackCustom: true })} />,
+      <PromptProtocolView {...protocolProps} primaryCustom fallbackCustom />,
     )
     for (const select of bothCustom.match(/<select[^>]*>/g) ?? []) {
       expect(select).not.toMatch(/\sdisabled(?:=""|\s|>)/)
     }
     const onlyFallback = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ fallbackCustom: true })} />,
+      <PromptProtocolView {...protocolProps} fallbackCustom />,
     )
     const selects = onlyFallback.match(/<select[^>]*>/g) ?? []
     expect(selects[0]).toMatch(/\sdisabled(?:=""|\s|>)/)
@@ -272,7 +237,9 @@ describe('PromptProtocolSection', () => {
     expect(effectiveProtocolOverride(true, 'responses')).toBe('responses')
     const html = renderToStaticMarkup(
       <PromptProtocolView
-        {...promptProps({ protocolOverride: 'responses', fallbackProtocolOverride: 'anthropic' })}
+        {...protocolProps}
+        protocolOverride="responses"
+        fallbackProtocolOverride="anthropic"
       />,
     )
     const selects = html.match(/<select[\s\S]*?<\/select>/g) ?? []
@@ -282,76 +249,85 @@ describe('PromptProtocolSection', () => {
       expect(select).not.toMatch(/<option value="responses" selected="">/)
     }
     const customHtml = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ protocolOverride: 'responses', primaryCustom: true })} />,
+      <PromptProtocolView
+        {...protocolProps}
+        protocolOverride="responses"
+        primaryCustom
+      />,
     )
     const customSelects = customHtml.match(/<select[\s\S]*?<\/select>/g) ?? []
     expect(customSelects[0]).toMatch(/<option value="responses" selected="">/)
   })
 
-  it('links textareas to hint, length, and error descriptions', () => {
-    const html = renderToStaticMarkup(<PromptProtocolView {...promptProps({ error: 'config' })} />)
-    const textareas = html.match(/<textarea[^>]*>/g) ?? []
-    expect(textareas).toHaveLength(2)
-    for (const tag of textareas) expect(tag).toContain('aria-invalid="true"')
-    const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]))
-    const described = textareas.map(
-      (tag) => /aria-describedby="([^"]*)"/.exec(tag)?.[1].split(' ').filter(Boolean) ?? [],
-    )
-    expect(described[0].length).toBeGreaterThanOrEqual(3)
-    expect(described[1].length).toBeGreaterThanOrEqual(2)
-    for (const token of described.flat()) expect(ids.has(token)).toBe(true)
-
-    const clean = renderToStaticMarkup(<PromptProtocolView {...promptProps()} />)
-    const cleanAreas = clean.match(/<textarea[^>]*>/g) ?? []
-    for (const tag of cleanAreas) expect(tag).toContain('aria-invalid="false"')
-    const repair = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ target: 'repair', error: 'config' })} />,
-    )
-    const repairDescribed =
-      /<textarea[^>]*aria-describedby="([^"]*)"/.exec(repair)?.[1].split(' ').filter(Boolean) ?? []
-    expect(repairDescribed.length).toBeGreaterThanOrEqual(4)
-  })
-
-  it('uses repair-specific wording when clearing an override', () => {
+  it('validates prompt documents with localized errors', () => {
     const translate = (_en: string, ko: string) => ko
-    expect(promptClearedMessage('repair', translate)).toBe(
-      '응답 복구 재정의를 지웠습니다. 고정 규칙만 적용됩니다.',
-    )
-    expect(promptClearedMessage('choice', translate)).toBe(
-      '프롬프트 재정의를 지웠습니다. 기본 프롬프트를 사용합니다.',
-    )
+    const current = mergeSettings({ ...defaults })
+    expect(validatePromptsJson(null, current, translate)).toEqual({
+      ok: false,
+      error: '프롬프트 설정은 객체여야 합니다',
+    })
+    expect(validatePromptsJson({ other: 'x' }, current, translate)).toEqual({
+      ok: false,
+      error: '프롬프트 설정에서는 프롬프트 템플릿과 extraInstruction만 변경할 수 있습니다',
+    })
+    expect(validatePromptsJson({ choice: 1 }, current, translate)).toEqual({
+      ok: false,
+      error: '프롬프트 템플릿은 문자열이어야 합니다',
+    })
+    expect(validatePromptsJson({ choice: 'x'.repeat(32001) }, current, translate)).toEqual({
+      ok: false,
+      error: '프롬프트 템플릿은 32,000자, extraInstruction은 4,000자로 제한됩니다.',
+    })
+    const applied = validatePromptsJson({ choice: 'custom' }, current, translate)
+    expect(applied.ok).toBe(true)
+    if (applied.ok) expect(applied.next.developer.promptOverrides.choice).toBe('custom')
+  })
+})
+
+describe('ExternalEditorView', () => {
+  const base = {
+    title: '설정 JSON',
+    description: '설명',
+    hint: '힌트',
+    opened: false,
+    busy: false,
+    status: '',
+    error: null,
+    canUndo: false,
+    canReset: false,
+    onOpen: vi.fn(),
+    onOpenWith: vi.fn(),
+    onUndo: vi.fn(),
+    onReset: vi.fn(),
+  }
+
+  it('renders compact buttons without code areas and disables unavailable actions', () => {
+    const html = renderToStaticMarkup(<ExternalEditorView {...base} />)
+    expect(html).not.toContain('<textarea')
+    expect(html).not.toContain('<pre')
+    for (const label of ['편집하기', '다른 앱으로 열기', '이전으로 되돌리기', '원래대로 되돌리기']) {
+      expect(html).toContain(label)
+    }
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>이전으로 되돌리기<\/button>/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>원래대로 되돌리기<\/button>/)
+    expect(html).toContain('편집하기는 기본 연결 앱으로 JSON 파일을 열고')
   })
 
-  it('shows target-specific placeholder hints, active values, repair empty default, and status/error', () => {
-    const repair = renderToStaticMarkup(
-      <PromptProtocolView
-        {...promptProps({
-          target: 'repair',
-          draft: 'repair override',
-          promptOverrides: { ...defaults.developer.promptOverrides, repair: 'repair override' },
-          status: '저장됨',
-          error: 'config',
-        })}
+  it('shows external save hint, status, error, and enabled actions', () => {
+    const html = renderToStaticMarkup(
+      <ExternalEditorView
+        {...base}
+        opened
+        status="적용됨"
+        error="오류"
+        canUndo
+        canReset
       />,
     )
-    expect(repair).toContain('플레이스홀더: {raw}')
-    expect(repair).toContain('repair override')
-    expect(repair).toContain(
-      '이 대상에는 편집 가능한 기본 템플릿이 없으며 고정 규칙만 적용됩니다.',
-    )
-    expect(repair).toContain('저장됨')
-    expect(repair).toContain('추가 파라미터 JSON을 확인하세요')
-
-    const free = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ target: 'free', draft: 'free draft' })} />,
-    )
-    expect(free).toContain('플레이스홀더: {cx}, {cy}, {w}, {h}, {instruction}, {language}, {level}')
-    expect(free).toContain('free draft')
-
-    const paraphrase = renderToStaticMarkup(
-      <PromptProtocolView {...promptProps({ target: 'paraphrase' })} />,
-    )
-    expect(paraphrase).toContain('플레이스홀더: {text}')
+    expect(html).toContain('외부 편집기에서 파일을 저장하면 자동으로 적용됩니다.')
+    expect(html).toContain('적용됨')
+    expect(html).toContain('오류')
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>이전으로 되돌리기<\/button>/)
   })
 })
 

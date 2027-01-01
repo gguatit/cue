@@ -6,6 +6,7 @@ import {
   captureAndAnswer,
   clearClipboard,
   copyText,
+  devEditorRemove,
   devTraceClear,
   hideOverlay,
   meetingActive,
@@ -28,6 +29,7 @@ import {
 import { t } from '../i18n'
 import { setVisionCapability } from '../lib/modelCapabilities'
 import { buildDevOverrides } from '../lib/developerSettings'
+import { clearUndo } from '../lib/externalEditor'
 import { useSettings } from './settings'
 
 export type AnswerMode =
@@ -541,8 +543,10 @@ export const useAnswer = create<AnswerState>()((set, get) => {
       })
       removeStored(HISTORY_KEY)
       removeStored(ERRORS_KEY)
+      clearUndo()
       void cancelAnswer().catch(() => {})
       void clearClipboard().catch(() => {})
+      void devEditorRemove().catch(() => {})
       void devTraceClear().catch(() => {})
       void publishCueAir('').catch(() => {})
       void setTrayIdle().catch(() => {})

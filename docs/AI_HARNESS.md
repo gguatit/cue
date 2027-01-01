@@ -488,6 +488,7 @@ sequenceDiagram
 | `build_preview` | 실제 빌더 기반 요청 미리보기(마스킹·이미지 생략) |
 | `trace.rs::Trace` | 메모리 전용 원시 트레이스 링 버퍼·마스킹·generation |
 | `dev_prompt_defaults`/`dev_preview_request` | Developer 탭 프롬프트 기본값·요청 미리보기 커맨드 |
+| `dev_editor_write`/`dev_editor_open`/`dev_editor_read_files`/`dev_editor_remove` | `%TEMP%\Cue\developer` 고정 JSON·프롬프트 파일 쓰기·외부 편집기 열기·변경 읽기·정리 커맨드 |
 | `dev_trace_set_options`/`dev_trace_list`/`dev_trace_clear` | 트레이스 옵션 동기화·스냅샷·비우기 커맨드 |
 | `runtime_diagnostics` | 오버레이·캡처·보호 상태 boolean 진단 커맨드 |
 
@@ -512,6 +513,12 @@ sequenceDiagram
 - 기록 범위: `kind`는 `generate`(비스트림 생성), `stream`(SSE), `models`(모델 목록 GET)입니다. 각 `post_once`/`post_stream_once` 시도(재시도·프로토콜 후보 포함)는 별도 항목이며 성공·HTTP 오류·파싱 실패·네트워크/타임아웃·빈 응답/비SSE 본문을 모두 남깁니다. 검증 모델, 같은 공급자 대체 모델, 대체 프로필, 교정, 패러프레이즈, 스트리밍 실패 후 비스트림, 연결 테스트, 모델 목록이 자동 기록됩니다.
 - 항목 필드: `seq`, `timestampMs`, `kind`, `preset`, `model`, `api`, `method`, `url`, `requestHeaders`, `requestBody`, `requestTruncated`, `status`, `responseBody`, `responseTruncated`, `error`, `durationMs`, `imageIncluded`. `TraceAttempt`의 비밀 값은 내부에만 보관하고 직렬화하지 않습니다.
 - UI는 `dev_trace_list`를 폴링(기본 3초, 스크린샷 포함 5초)하며 "새로고침 일시 중지"는 UI 폴링만 멈춥니다. 복사/내보내기(`developerTrace.ts`)는 `stripTraceImagesFromEntry`/`buildTraceExport`로 모든 이미지 데이터를 제거하며, `startup.ts`가 effective 옵션 변경 시에만 `dev_trace_set_options`를 호출합니다(오버레이 웹뷰 제외).
+
+### 외부 편집기 파일
+
+- Developer 탭의 전체 설정 JSON, 요청 설정 JSON, 프롬프트 템플릿은 앱 내 코드 편집기 대신 `%TEMP%\Cue\developer`의 고정 파일(`settings.json`, `request-settings.json`, `prompts.json`)을 외부 편집기로 열어 편집합니다.
+- 파일 저장은 `ExternalEditorCard`가 0.8초 간격으로 확인해 기존 검증·확인·적용 경로로 자동 적용합니다. 적용 전 상태는 메모리 undo 스택(최대 10개)에 보관하며 이전으로/원래대로 되돌리기를 제공합니다.
+- 파일 경로는 Rust가 고정 `kind`에서 구성하고 임의 경로·셸 실행을 허용하지 않습니다. API 키는 파일에 포함되지 않으며 개발자 모드 OFF·패닉 클리어 시 파일을 정리합니다. 관리자 권한으로 실행 중에는 외부 편집기 열기를 거부합니다(`developer_file`).
 
 ### 런타임 진단 (`runtime_diagnostics`)
 

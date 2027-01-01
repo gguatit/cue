@@ -213,6 +213,21 @@ export const testConnection = (
     protocolOverride,
   })
 export const devPromptDefaults = () => invoke<PromptDefaults>('dev_prompt_defaults')
+export type DeveloperEditorKind = 'settings' | 'requestSettings' | 'prompts'
+export interface DeveloperEditorFiles {
+  settings: string | null
+  requestSettings: string | null
+  prompts: string | null
+}
+export const devEditorWrite = (kind: DeveloperEditorKind, content: string) =>
+  invoke<string>('dev_editor_write', { kind, content })
+export const devEditorOpen = (
+  kind: DeveloperEditorKind,
+  content: string,
+  openWith = false,
+) => invoke<string>('dev_editor_open', { kind, content, openWith })
+export const devEditorReadFiles = () => invoke<DeveloperEditorFiles>('dev_editor_read_files')
+export const devEditorRemove = () => invoke<void>('dev_editor_remove')
 export const devPreviewRequest = (input: PreviewRequestArgs) =>
   invoke<RequestPreview>('dev_preview_request', { input })
 export const runtimeDiagnostics = () =>

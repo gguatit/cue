@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { defaults, mergeSettings, useSettings, type Settings } from '../stores/settings'
 import {
+  applyPromptsObject,
   applyRawSettingsObject,
   applyRequestSettingsSubset,
   buildDevOverrides,
   buildPreviewArgs,
   containsSecretLikeKeys,
   requestSettingsSnapshot,
+  resetPromptSettingsToDefaults,
+  resetRequestSettingsToDefaults,
   resetSettingsToDefaults,
+  serializePromptSettings,
   serializeRequestSettings,
   serializeSettings,
   type PreviewRequestArgs,
@@ -583,5 +587,92 @@ describe('buildPreviewArgs', () => {
     const args = buildPreviewArgs(disabled, 'text')
     expect(args.protocolOverride).toBe('auto')
     expect(args.promptOverrides).toBeNull()
+  })
+
+  it('serializes prompt overrides and extra instruction as one editable object', () => {
+    const s = mergeSettings({
+      ...previewBase(),
+      developer: {
+        enabled: true,
+        promptOverrides: {
+          choice: 'custom choice',
+          text: 'custom text',
+          repair: 'custom repair',
+        },
+        extraInstruction: 'be brief',
+      },
+    })
+    const parsed = JSON.parse(serializePromptSettings(s))
+    expect(parsed).toEqual({
+      choice: 'custom choice',
+      choiceHighlight: '',
+      text: 'custom text',
+      free: '',
+      paraphrase: '',
+      repair: 'custom repair',
+      extraInstruction: 'be brief',
+    })
+  })
+
+  it('validates and applies prompt objects with allowed keys, types, and caps', () => {
+    const current = mergeSettings({})
+    expect(applyPromptsObject(current, null)).toEqual({ ok: false, error: 'object' })
+    expect(applyPromptsObject(current, [])).toEqual({ ok: false, error: 'object' })
+    expect(applyPromptsObject(current, { secret: 'x' })).toEqual({
+      ok: false,
+      error: 'unknown',
+    })
+    expect(applyPromptsObject(current, { choice: 3 })).toEqual({
+      ok: false,
+      error: 'type',
+    })
+    expect(applyPromptsObject(current, { choice: 'x'.repeat(32001) })).toEqual({
+      ok: false,
+      error: 'length',
+    })
+    expect(applyPromptsObject(current, { extraInstruction: 'x'.repeat(4001) })).toEqual({
+      ok: false,
+      error: 'length',
+    })
+    const applied = applyPromptsObject(current, {
+      choice: 'new choice',
+      extraInstruction: 'extra',
+    })
+    expect(applied.ok).toBe(true)
+    if (applied.ok) {
+      expect(applied.next.developer.promptOverrides.choice).toBe('new choice')
+      expect(applied.next.developer.promptOverrides.text).toBe('')
+      expect(applied.next.developer.extraInstruction).toBe('extra')
+    }
+  })
+
+  it('resets request and prompt sections to defaults without touching other settings', () => {
+    const current = mergeSettings({
+      provider: { preset: 'openai', model: 'gpt-test' },
+      answer: { language: 'en', level: 'detailed' },
+      free: { enabled: true, instruction: 'do it', button: 'right' },
+      privacy: { crop: true, localOnly: true },
+      developer: {
+        enabled: true,
+        promptOverrides: { choice: 'custom', repair: 'raw' },
+        extraInstruction: 'extra',
+      },
+      last: { show: { accelerator: 'Control+Alt+L', display: 'Ctrl + Alt + L' } },
+    })
+    const requestReset = resetRequestSettingsToDefaults(current)
+    expect(requestReset.provider.preset).toBe(defaults.provider.preset)
+    expect(requestReset.provider.model).toBe(defaults.provider.model)
+    expect(requestReset.answer.language).toBe(defaults.answer.language)
+    expect(requestReset.free.enabled).toBe(defaults.free.enabled)
+    expect(requestReset.privacy.localOnly).toBe(defaults.privacy.localOnly)
+    expect(requestReset.developer).toEqual(current.developer)
+    expect(requestReset.last).toEqual(current.last)
+
+    const promptReset = resetPromptSettingsToDefaults(current)
+    expect(promptReset.developer.promptOverrides).toEqual(defaults.developer.promptOverrides)
+    expect(promptReset.developer.extraInstruction).toBe('')
+    expect(promptReset.developer.enabled).toBe(true)
+    expect(promptReset.provider).toEqual(current.provider)
+    expect(promptReset.answer).toEqual(current.answer)
   })
 })

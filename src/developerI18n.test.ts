@@ -6,18 +6,14 @@ import developerTab from './views/settings/DeveloperTab.tsx?raw'
 import settingsHome from './views/settings/SettingsHome.tsx?raw'
 import appTab from './views/settings/AppTab.tsx?raw'
 import warningCallout from './components/WarningCallout.tsx?raw'
+import externalEditor from './lib/externalEditor.ts?raw'
 
 const developerSections = import.meta.glob(
   ['./views/settings/developer/*.ts', './views/settings/developer/*.tsx'],
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>
 
-const jsonEditorFiles = import.meta.glob(
-  ['./components/JsonEditor*.ts', './components/JsonEditor*.tsx'],
-  { query: '?raw', import: 'default', eager: true },
-) as Record<string, string>
-
-const globbedSources = [developerSections, jsonEditorFiles].flatMap((group) =>
+const globbedSources = [developerSections].flatMap((group) =>
   Object.entries(group)
     .filter(([file]) => !file.includes('.test.'))
     .map(([file, source]) => [file, source] as const),
@@ -29,6 +25,7 @@ const SOURCES = [
   ['SettingsHome.tsx', settingsHome] as const,
   ['AppTab.tsx', appTab] as const,
   ['WarningCallout.tsx', warningCallout] as const,
+  ['externalEditor.ts', externalEditor] as const,
 ]
 
 // SettingsHome reads these through t(...LABELS[id]) / t(...DESCRIPTIONS[id]) spreads.

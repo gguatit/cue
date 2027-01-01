@@ -61,8 +61,8 @@ Cue는 **main**과 **overlay** 두 개의 Tauri 웹뷰를 사용합니다.
 
 - `src/App.tsx`: main/overlay label 분기, 온보딩/설정 전환.
 - `src/views/settings/*`: 설정 탭. `SettingsHome`이 사이드바와 lazy 탭(`DeveloperTab` 포함)을 담당합니다.
-- `src/views/settings/DeveloperTab.tsx`, `src/views/settings/developer/*`: Developer 탭. `DeveloperGate`/`DeveloperWarningDialog`, `SettingsJsonSection`, `RequestJsonSection`, `PromptProtocolSection`, `RequestPreviewSection`, `TraceViewer`/`TraceDetail`, `DiagnosticsSection`, `MaintenanceSection`, `useSettingsApply`.
-- `src/components/JsonEditor*.tsx`, `src/lib/jsonDraft.ts`, `src/components/WarningCallout.tsx`: JSON 편집·변경 비교·공통 경고 UI.
+- `src/views/settings/DeveloperTab.tsx`, `src/views/settings/developer/*`: Developer 탭. `DeveloperGate`/`DeveloperWarningDialog`, `ExternalEditorCard`, `SettingsJsonSection`, `RequestJsonSection`, `PromptProtocolSection`, `RequestPreviewSection`, `TraceViewer`/`TraceDetail`, `DiagnosticsSection`, `MaintenanceSection`, `useSettingsApply`.
+- `src/lib/jsonDraft.ts`, `src/lib/externalEditor.ts`, `src/components/WarningCallout.tsx`: JSON 파싱·외부 편집기 undo 기록·공통 경고 UI.
 - `src/lib/settingsApply.ts`, `developerSettings.ts`, `developerTrace.ts`, `developerDiagnostics.ts`, `developerMaintenance.ts`: 설정 적용 공용 경로와 Developer 탭의 순수 로직.
 - `src/overlay/*`: 오버레이 UI와 스트리밍 페이싱.
 - `src/lib/tauri.ts`: **유일한 invoke 래퍼**. 컴포넌트가 직접 invoke하지 않습니다.
@@ -155,9 +155,9 @@ Developer 탭은 설정 → **Developer**에 항상 보이지만 내용은 개�
 | 영역 | 구현 |
 |---|---|
 | 게이트·경고 | `DeveloperGate`, `DeveloperWarningDialog` — `showWarnings`, "다시 보지 않기", 경고 복원 |
-| 설정 JSON | `SettingsJsonSection` → `serializeSettings`/`applyRawSettingsObject` → `validateAdminUnchanged` → `needsApplyConfirm` 확인 → `applySettingsPatch` |
-| 요청 설정 JSON | `RequestJsonSection` → `serializeRequestSettings`/`applyRequestSettingsSubset` — `provider`, `answer`, `free`, `privacy`만 필드 단위 병합 |
-| 프롬프트·프로토콜 | `PromptProtocolSection` — 6개 대상 템플릿(32,000자)·추가 지시문(4,000자), Custom 전용 프로토콜 오버라이드 |
+| 설정 JSON | `SettingsJsonSection`/`ExternalEditorCard` — `%TEMP%\Cue\developer\settings.json`을 외부 편집기로 열고 저장 시 `serializeSettings`/`applyRawSettingsObject` → `validateAdminUnchanged` → `needsApplyConfirm` 확인 → `applySettingsPatch` |
+| 요청 설정 JSON | `RequestJsonSection`/`ExternalEditorCard` — `request-settings.json`을 외부 편집기로 열고 저장 시 `applyRequestSettingsSubset` — `provider`, `answer`, `free`, `privacy`만 필드 단위 병합 |
+| 프롬프트·프로토콜 | `PromptProtocolSection` — `prompts.json` 외부 편집(6개 대상 템플릿 32,000자·추가 지시문 4,000자), Custom 전용 프로토콜 오버라이드, 저장 시 자동 적용과 이전/원래대로 되돌리기 |
 | 요청 미리보기 | `dev_preview_request` → `ai::build_preview` — 실제 빌더 사용, 키/URL 마스킹, 이미지 생략, 네트워크 호출 없음 |
 | 원시 트레이스 | `AppState.ai_trace` (`trace.rs`) — 메모리 전용 링 버퍼, 기본 OFF, `dev_trace_set_options`/`dev_trace_list`/`dev_trace_clear` |
 | 런타임 진단 | `runtime_diagnostics` + 기존 읽기 전용 명령 → `developerDiagnostics.ts` 허용 목록 스냅샷 |
@@ -381,9 +381,9 @@ Developer 트레이스는 저장소가 아닙니다. `AppState.ai_trace`의 프�
 | `src/lib/tauri.ts` | invoke 래퍼 |
 | `src/views/settings/*` | 설정 UI |
 | `src/views/settings/ExperimentalTab.tsx` | 실험실 경고·플래그·하이라이트 미리보기 |
-| `src/views/settings/DeveloperTab.tsx`, `developer/*` | Developer 탭 게이트·JSON 편집·프롬프트/프로토콜·미리보기·트레이스·진단·유지보수 |
-| `src/lib/settingsApply.ts`, `developerSettings.ts`, `jsonDraft.ts`, `developerTrace.ts`, `developerDiagnostics.ts`, `developerMaintenance.ts` | 설정 적용·Developer 순수 로직 |
-| `src/components/JsonEditor*.tsx`, `WarningCallout.tsx`, `ConfirmDialog.tsx` | JSON 편집기·경고·확인 UI |
+| `src/views/settings/DeveloperTab.tsx`, `developer/*` | Developer 탭 게이트·외부 편집기 카드·프롬프트/프로토콜·미리보기·트레이스·진단·유지보수 |
+| `src/lib/settingsApply.ts`, `developerSettings.ts`, `externalEditor.ts`, `jsonDraft.ts`, `developerTrace.ts`, `developerDiagnostics.ts`, `developerMaintenance.ts` | 설정 적용·외부 편집기·Developer 순수 로직 |
+| `src/components/WarningCallout.tsx`, `ConfirmDialog.tsx` | 공통 경고·확인 UI |
 | `src/developerI18n.test.ts`, `src/locales/*` | Developer 문자열 커버리지와 5개 언어 사전 |
 | `src/overlay/*` | 오버레이·스트리밍 페이싱 |
 | `src/stores/*` | 설정·답변·업데이트 상태 |
@@ -401,7 +401,7 @@ Developer 트레이스는 저장소가 아닙니다. `AppState.ai_trace`의 프�
 - **설정 마이그레이션**: 기존 사용자 설정을 깨지 않음.
 - **Developer 모드**: 기본 OFF·경고 게이트, 보안 경계 아님. 꺼진 상태에서는 오버라이드를 전송하지 않음.
 - **트레이스**: 메모리 전용, 자동 저장·업로드 없음, 기본 OFF, 마스킹·상한·세대 무효화. 복사/내보내기에서 스크린샷 데이터 제거, API 키 미포함.
-- **Developer 편집**: JSON 적용은 관리자 모드 변경과 비밀 유사 키를 거부. 프로토콜 오버라이드는 Custom만, 프롬프트는 고정 footer·플레이스홀더 1회 치환·문자 상한 유지.
+- **Developer 편집**: JSON·프롬프트는 `%TEMP%\Cue\developer` 고정 파일을 외부 편집기로 열어 저장 시 자동 적용하고 이전/원래대로 되돌리기를 제공. 관리자 권한에서는 외부 편집기 열기를 거부. 적용은 관리자 모드 변경과 비밀 유사 키를 거부. 프로토콜 오버라이드는 Custom만, 프롬프트는 고정 footer·플레이스홀더 1회 치환·문자 상한 유지.
 - **실험 기능**: 기본 OFF, 실험실 경고·마스터 스위치 유지. 정식 탭으로 옮기기 전까지 실험실에 둔다. 미리 캡처·하이라이트는 입력 훅/좌표 지원에 따라 동작이 달라질 수 있다. 커서 밀착 답변은 0.6.0에서 표시 탭의 정식 위치로 이동했다.
 - **오류 코드**: 새 코드는 `src/i18n.ts::ERRORS`에 en/ko 쌍으로 추가.
 

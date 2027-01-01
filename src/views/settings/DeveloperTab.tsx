@@ -1,6 +1,8 @@
+import { useEffect } from 'react'
 import { WarningCallout } from '../../components/WarningCallout'
 import { useT } from '../../i18n'
-import { isTauri } from '../../lib/tauri'
+import { clearUndo } from '../../lib/externalEditor'
+import { devEditorRemove, isTauri } from '../../lib/tauri'
 import { useSettings, type DeveloperSettings } from '../../stores/settings'
 import { DeveloperGate } from './developer/DeveloperGate'
 import DiagnosticsSection from './developer/DiagnosticsSection'
@@ -65,5 +67,10 @@ export function DeveloperTabView({
 export default function DeveloperTab() {
   const developer = useSettings((s) => s.developer)
   const setDeveloper = useSettings((s) => s.setDeveloper)
+  useEffect(() => {
+    if (developer.enabled) return
+    clearUndo()
+    if (isTauri()) void devEditorRemove().catch(() => {})
+  }, [developer.enabled])
   return <DeveloperTabView developer={developer} onChange={setDeveloper} />
 }

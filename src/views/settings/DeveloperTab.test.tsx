@@ -144,26 +144,33 @@ describe('settings JSON validation', () => {
 })
 
 describe('JSON sections', () => {
-  it('renders the full settings editor with baseline, hint, and controls', () => {
+  it('renders compact external-editor controls for full settings without code areas', () => {
     const html = renderToStaticMarkup(<SettingsJsonSection />)
     expect(html).toContain('설정 JSON')
-    expect(html).toContain('전체 설정')
+    expect(html).toContain('전체 설정 JSON을 외부 편집기에서 편집합니다.')
     expect(html).toContain('관리자 모드')
     expect(html).toContain('API 키')
-    expect(html).toContain('&quot;language&quot;: &quot;ko&quot;')
-    expect(html).toContain('적용')
+    for (const label of ['편집하기', '다른 앱으로 열기', '이전으로 되돌리기', '원래대로 되돌리기']) {
+      expect(html).toContain(label)
+    }
+    expect(html).not.toContain('<textarea')
+    expect(html).not.toContain('<pre')
+    expect(html).not.toContain('&quot;language&quot;: &quot;ko&quot;')
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('renders the request subset editor with baseline, hint, and controls', () => {
+  it('renders compact external-editor controls for request settings without code areas', () => {
     const html = renderToStaticMarkup(<RequestJsonSection />)
     expect(html).toContain('요청 설정 JSON')
-    expect(html).toContain('요청 설정')
+    expect(html).toContain('provider, answer, free, privacy 요청 설정을 외부 편집기에서 편집합니다.')
     expect(html).toContain('extraJson')
     expect(html).toContain('실제 요청 시 검증')
-    expect(html).toContain('&quot;provider&quot;')
-    expect(html).not.toContain('&quot;stealth&quot;')
-    expect(html).toContain('적용')
+    for (const label of ['편집하기', '다른 앱으로 열기', '이전으로 되돌리기', '원래대로 되돌리기']) {
+      expect(html).toContain(label)
+    }
+    expect(html).not.toContain('<textarea')
+    expect(html).not.toContain('<pre')
+    expect(html).not.toContain('&quot;provider&quot;')
     expect(html).not.toContain('role="dialog"')
   })
 })

@@ -1650,6 +1650,183 @@ pub fn dev_trace_clear(state: tauri::State<'_, AppState>) -> Result<(), String> 
     Ok(())
 }
 
+const DEVELOPER_FILE_MAX_BYTES: usize = 1024 * 1024;
+static DEVELOPER_FILE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeveloperFileKind {
+    Settings,
+    RequestSettings,
+    Prompts,
+}
+
+impl DeveloperFileKind {
+    fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim() {
+            "settings" => Ok(Self::Settings),
+            "requestSettings" => Ok(Self::RequestSettings),
+            "prompts" => Ok(Self::Prompts),
+            _ => Err("developer_file".into()),
+        }
+    }
+
+    fn file_name(self) -> &'static str {
+        match self {
+            Self::Settings => "settings.json",
+            Self::RequestSettings => "request-settings.json",
+            Self::Prompts => "prompts.json",
+        }
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeveloperEditorFiles {
+    pub settings: Option<String>,
+    pub request_settings: Option<String>,
+    pub prompts: Option<String>,
+}
+
+fn developer_file_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("Cue").join("developer")
+}
+
+fn validate_developer_file_content(content: &str) -> Result<(), String> {
+    if content.len() > DEVELOPER_FILE_MAX_BYTES {
+        return Err("developer_file".into());
+    }
+    Ok(())
+}
+
+fn write_developer_file_in(
+    dir: &std::path::Path,
+    kind: DeveloperFileKind,
+    content: &str,
+) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    validate_developer_file_content(content)?;
+    std::fs::create_dir_all(dir).map_err(|_| "developer_file".to_string())?;
+    let path = dir.join(kind.file_name());
+    let seq = DEVELOPER_FILE_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!(
+        ".{}.{}.{}.tmp",
+        kind.file_name(),
+        std::process::id(),
+        seq
+    ));
+    let result = (|| -> Result<(), String> {
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&tmp)
+            .map_err(|_| "developer_file".to_string())?;
+        file.write_all(content.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "developer_file".to_string())?;
+        drop(file);
+        std::fs::rename(&tmp, &path).map_err(|_| "developer_file".to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result?;
+    Ok(path)
+}
+
+fn read_developer_file_in(
+    dir: &std::path::Path,
+    kind: DeveloperFileKind,
+) -> Result<Option<String>, String> {
+    use std::io::Read;
+    let mut file = match std::fs::File::open(dir.join(kind.file_name())) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("developer_file".into()),
+    };
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(DEVELOPER_FILE_MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "developer_file".to_string())?;
+    if bytes.len() > DEVELOPER_FILE_MAX_BYTES {
+        return Err("developer_file".into());
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| "developer_file".into())
+}
+
+fn remove_developer_files_in(dir: &std::path::Path) -> Result<(), String> {
+    let mut failed = false;
+    for kind in [
+        DeveloperFileKind::Settings,
+        DeveloperFileKind::RequestSettings,
+        DeveloperFileKind::Prompts,
+    ] {
+        match std::fs::remove_file(dir.join(kind.file_name())) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => failed = true,
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') && name.ends_with(".tmp") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    let _ = std::fs::remove_dir(dir);
+    if failed {
+        Err("developer_file".into())
+    } else {
+        Ok(())
+    }
+}
+
+fn write_developer_file(kind: DeveloperFileKind, content: &str) -> Result<std::path::PathBuf, String> {
+    write_developer_file_in(&developer_file_dir(), kind, content)
+}
+
+#[tauri::command]
+pub fn dev_editor_write(kind: String, content: String) -> Result<String, String> {
+    let kind = DeveloperFileKind::parse(&kind)?;
+    let path = write_developer_file(kind, &content)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn dev_editor_open(kind: String, content: String, open_with: bool) -> Result<String, String> {
+    // An elevated ShellExecute would launch editors elevated against a user-writable temp file.
+    if crate::elevation::is_elevated() {
+        return Err("developer_file".into());
+    }
+    let kind = DeveloperFileKind::parse(&kind)?;
+    let path = write_developer_file(kind, &content)?;
+    let target = path.to_string_lossy();
+    shell_open_verb(&target, if open_with { "openas" } else { "open" })
+        .map_err(|_| "developer_file".to_string())?;
+    Ok(target.into_owned())
+}
+
+#[tauri::command]
+pub fn dev_editor_read_files() -> Result<DeveloperEditorFiles, String> {
+    let dir = developer_file_dir();
+    let read = |kind| read_developer_file_in(&dir, kind).unwrap_or(None);
+    Ok(DeveloperEditorFiles {
+        settings: read(DeveloperFileKind::Settings),
+        request_settings: read(DeveloperFileKind::RequestSettings),
+        prompts: read(DeveloperFileKind::Prompts),
+    })
+}
+
+#[tauri::command]
+pub fn dev_editor_remove() -> Result<(), String> {
+    remove_developer_files_in(&developer_file_dir())
+}
+
 #[tauri::command]
 pub async fn list_models(
     state: tauri::State<'_, AppState>,
@@ -1893,11 +2070,11 @@ fn link_allowed(url: &str) -> bool {
         .any(|l| url == *l || url.starts_with(&format!("{l}/")))
 }
 
-fn shell_open(target: &str) -> Result<(), String> {
+fn shell_open_verb(target: &str, verb: &str) -> Result<(), String> {
     use ::windows::core::{HSTRING, PCWSTR};
     use ::windows::Win32::UI::Shell::ShellExecuteW;
     use ::windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let op = HSTRING::from("open");
+    let op = HSTRING::from(verb);
     let file = HSTRING::from(target);
     let r = unsafe {
         ShellExecuteW(
@@ -1914,6 +2091,10 @@ fn shell_open(target: &str) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+fn shell_open(target: &str) -> Result<(), String> {
+    shell_open_verb(target, "open")
 }
 
 #[tauri::command]
@@ -3225,5 +3406,113 @@ mod tests {
         assert!(diagnostics.pre_capture_cached);
         assert!(!diagnostics.content_protection);
         assert!(!diagnostics.cue_air_enabled);
+    }
+
+    #[test]
+    fn developer_file_kinds_map_to_fixed_names() {
+        assert_eq!(
+            DeveloperFileKind::parse("settings").unwrap().file_name(),
+            "settings.json"
+        );
+        assert_eq!(
+            DeveloperFileKind::parse("requestSettings")
+                .unwrap()
+                .file_name(),
+            "request-settings.json"
+        );
+        assert_eq!(
+            DeveloperFileKind::parse("prompts").unwrap().file_name(),
+            "prompts.json"
+        );
+    }
+
+    #[test]
+    fn invalid_developer_file_kind_is_rejected() {
+        assert_eq!(DeveloperFileKind::parse("other").unwrap_err(), "developer_file");
+        assert_eq!(DeveloperFileKind::parse("../settings").unwrap_err(), "developer_file");
+        assert_eq!(DeveloperFileKind::parse("settings.json").unwrap_err(), "developer_file");
+        assert_eq!(DeveloperFileKind::parse("").unwrap_err(), "developer_file");
+    }
+
+    #[test]
+    fn developer_file_write_read_remove_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "cue-developer-file-test-{}",
+            rand::random::<u64>()
+        ));
+        let kind = DeveloperFileKind::Prompts;
+        let path = write_developer_file_in(&dir, kind, "{\"choice\":\"x\"}").unwrap();
+        assert_eq!(path, dir.join("prompts.json"));
+        assert_eq!(
+            read_developer_file_in(&dir, kind).unwrap().as_deref(),
+            Some("{\"choice\":\"x\"}")
+        );
+        write_developer_file_in(&dir, kind, "{\"choice\":\"y\"}").unwrap();
+        assert_eq!(
+            read_developer_file_in(&dir, kind).unwrap().as_deref(),
+            Some("{\"choice\":\"y\"}")
+        );
+        assert_eq!(read_developer_file_in(&dir, DeveloperFileKind::Settings).unwrap(), None);
+        let unrelated = dir.join("keep.txt");
+        std::fs::write(&unrelated, "keep").unwrap();
+        remove_developer_files_in(&dir).unwrap();
+        assert!(!path.exists());
+        assert!(unrelated.exists());
+        assert_eq!(read_developer_file_in(&dir, kind).unwrap(), None);
+        remove_developer_files_in(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn developer_file_rejects_oversized_content_and_preserves_existing() {
+        let dir = std::env::temp_dir().join(format!(
+            "cue-developer-file-test-{}",
+            rand::random::<u64>()
+        ));
+        let kind = DeveloperFileKind::Settings;
+        write_developer_file_in(&dir, kind, "{\"ok\":true}").unwrap();
+        let content = "x".repeat(DEVELOPER_FILE_MAX_BYTES + 1);
+        assert_eq!(
+            write_developer_file_in(&dir, kind, &content).unwrap_err(),
+            "developer_file"
+        );
+        assert_eq!(
+            read_developer_file_in(&dir, kind).unwrap().as_deref(),
+            Some("{\"ok\":true}")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn developer_file_accepts_exact_byte_limit_and_enforces_read_cap() {
+        let dir = std::env::temp_dir().join(format!(
+            "cue-developer-file-test-{}",
+            rand::random::<u64>()
+        ));
+        let kind = DeveloperFileKind::RequestSettings;
+        let exact = "x".repeat(DEVELOPER_FILE_MAX_BYTES);
+        let path = write_developer_file_in(&dir, kind, &exact).unwrap();
+        assert_eq!(read_developer_file_in(&dir, kind).unwrap(), Some(exact));
+        std::fs::write(&path, "x".repeat(DEVELOPER_FILE_MAX_BYTES + 1)).unwrap();
+        assert_eq!(read_developer_file_in(&dir, kind).unwrap_err(), "developer_file");
+        std::fs::write(&path, [0xffu8, 0xfe]).unwrap();
+        assert_eq!(read_developer_file_in(&dir, kind).unwrap_err(), "developer_file");
+        let korean = "가".repeat(DEVELOPER_FILE_MAX_BYTES / 3);
+        write_developer_file_in(&dir, kind, &korean).unwrap();
+        assert_eq!(read_developer_file_in(&dir, kind).unwrap(), Some(korean));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn developer_editor_files_serializes_camel_case() {
+        let files = DeveloperEditorFiles {
+            settings: Some("{}".into()),
+            request_settings: None,
+            prompts: None,
+        };
+        let value = serde_json::to_value(&files).unwrap();
+        assert_eq!(value["settings"], "{}");
+        assert!(value["requestSettings"].is_null());
+        assert!(value["prompts"].is_null());
     }
 }

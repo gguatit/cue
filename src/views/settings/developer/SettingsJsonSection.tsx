@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import JsonEditor, { type ApplyOutcome } from '../../../components/JsonEditor'
-import { Presence } from '../../../components/Presence'
-import { Group, GroupHeader } from '../../../components/ui'
 import { useT } from '../../../i18n'
-import { applyRawSettingsObject, serializeSettings } from '../../../lib/developerSettings'
+import {
+  applyRawSettingsObject,
+  resetSettingsToDefaults,
+  serializeSettings,
+} from '../../../lib/developerSettings'
 import { validateAdminUnchanged } from '../../../lib/settingsApply'
-import { useSettings, type Settings } from '../../../stores/settings'
-import { adminGuardMessage, useSettingsApply } from './useSettingsApply'
+import type { Settings } from '../../../stores/settings'
+import ExternalEditorCard, { type EditorValidation } from './ExternalEditorCard'
+import { adminGuardMessage } from './useSettingsApply'
 
 type Translate = (en: string, ko: string) => string
 type RawError = 'object' | 'secret' | 'admin'
@@ -22,15 +23,11 @@ export function rawSettingsError(error: RawError, t: Translate): string {
   }
 }
 
-export type RawSettingsValidation =
-  | { ok: true; next: Settings }
-  | { ok: false; error: string }
-
 export function validateRawSettingsJson(
   parsed: unknown,
   current: Settings,
   t: Translate,
-): RawSettingsValidation {
+): EditorValidation {
   const result = applyRawSettingsObject(parsed, current)
   if (!result.ok) return { ok: false, error: rawSettingsError(result.error, t) }
   if (!validateAdminUnchanged(current, result.next)) {
@@ -41,45 +38,21 @@ export function validateRawSettingsJson(
 
 export default function SettingsJsonSection() {
   const t = useT()
-  const settings = useSettings((s) => s)
-  const baseline = serializeSettings(settings)
-  const { requestApply, confirmDialog } = useSettingsApply()
-  const [status, setStatus] = useState('')
-
-  const validate = (parsed: unknown): string | null => {
-    const result = validateRawSettingsJson(parsed, useSettings.getState(), t)
-    return result.ok ? null : result.error
-  }
-
-  const onApply = async (parsed: unknown): Promise<ApplyOutcome> => {
-    const result = validateRawSettingsJson(parsed, useSettings.getState(), t)
-    if (!result.ok) return { ok: false, error: result.error }
-    setStatus('')
-    const outcome = await requestApply(result.next)
-    if (outcome.ok) setStatus(t('Settings applied.', '설정을 적용했습니다.'))
-    return outcome
-  }
-
   return (
-    <Group>
-      <GroupHeader>{t('Settings JSON', '설정 JSON')}</GroupHeader>
-      <div className="space-y-3 px-4 pb-4">
-        <JsonEditor
-          label={t('All settings', '전체 설정')}
-          value={baseline}
-          validate={validate}
-          onApply={onApply}
-          hint={t(
-            'Edit the full settings document. Missing fields return to defaults, administrator mode cannot change here, and API keys are never included.',
-            '전체 설정 문서를 편집합니다. 빠진 필드는 기본값으로 채워지고 관리자 모드는 여기서 바꿀 수 없으며 API 키는 포함되지 않습니다.',
-          )}
-          minRows={14}
-        />
-        <Presence show={Boolean(status)} role="status" live="polite">
-          <p className="text-xs text-ink-2">{status}</p>
-        </Presence>
-        {confirmDialog}
-      </div>
-    </Group>
+    <ExternalEditorCard
+      kind="settings"
+      title={t('Settings JSON', '설정 JSON')}
+      description={t(
+        'Edit the full settings document in an external editor.',
+        '전체 설정 JSON을 외부 편집기에서 편집합니다.',
+      )}
+      hint={t(
+        'Saving applies automatically. Missing fields return to defaults, administrator mode cannot change here, and API keys are never included.',
+        '저장하면 자동으로 적용됩니다. 빠진 필드는 기본값으로 채워지고 관리자 모드는 여기서 바꿀 수 없으며 API 키는 포함되지 않습니다.',
+      )}
+      serialize={serializeSettings}
+      validate={validateRawSettingsJson}
+      reset={resetSettingsToDefaults}
+    />
   )
 }
