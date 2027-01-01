@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DevTraceSnapshot } from './tauri'
 import {
+  applyTraceScreenshotSetting,
   buildTraceExport,
   extractTraceImages,
   filterTraceEntries,
@@ -130,6 +131,84 @@ describe('stripTraceImages', () => {
     expect(original.requestBody).toContain('QUJDREVGRw')
   })
 
+  it('scrubs truncated non-JSON Anthropic and Google image payloads', () => {
+    const truncated = entry({
+      requestBody:
+        '{"messages":[{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"RAWTRUNCATED"',
+      responseBody:
+        '{"candidates":[{"content":{"parts":[{"inline_data":{"mime_type":"image/png","data":"RAWTRUNCGOOGLE"',
+      imageIncluded: true,
+    })
+    const [stripped] = stripTraceImages([truncated])
+    const serialized = JSON.stringify(stripped)
+    for (const leaked of ['RAWTRUNCATED', 'RAWTRUNCGOOGLE', 'data:image/']) {
+      expect(serialized).not.toContain(leaked)
+    }
+    expect(stripped.requestBody).toContain('<image omitted>')
+    expect(stripped.responseBody).toContain('<image omitted>')
+    expect(stripped.imageIncluded).toBe(false)
+    expect(stripTraceImagesFromEntry(stripped)).toEqual(stripped)
+  })
+
+  it('scrubs raw image payloads inside SSE data lines and preserves plain lines', () => {
+    const sse = entry({
+      responseBody: [
+        'event: content_block_delta',
+        'data: {"delta":{"source":{"type":"base64","media_type":"image/jpeg","data":"RAWSSEANTHROPIC"},"text":"KEEP-SSE"}}',
+        '',
+        'data: {"candidates":[{"content":{"parts":[{"inlineData":{"mime_type":"image/png","data":"RAWSSECAMEL"}}]}}]}',
+        '',
+        'data: {"content":{"parts":[{"inline_data":{"data":"RAWSSESNAKE","text":"KEEP-SNAKE"}}]}}',
+        '',
+        'data: [DONE]',
+      ].join('\n'),
+      imageIncluded: true,
+    })
+    const [stripped] = stripTraceImages([sse])
+    const serialized = JSON.stringify(stripped)
+    for (const leaked of [
+      'RAWSSEANTHROPIC',
+      'RAWSSECAMEL',
+      'RAWSSESNAKE',
+      'data:image/',
+    ]) {
+      expect(serialized).not.toContain(leaked)
+    }
+    expect(stripped.responseBody).toContain('event: content_block_delta')
+    expect(stripped.responseBody).toContain('KEEP-SSE')
+    expect(stripped.responseBody).toContain('KEEP-SNAKE')
+    expect(stripped.responseBody).toContain('data: [DONE]')
+    expect(stripped.responseBody).toContain('<image omitted>')
+    expect(stripped.imageIncluded).toBe(false)
+    expect(stripTraceImagesFromEntry(stripped)).toEqual(stripped)
+  })
+
+  it('scrubs truncated SSE inline_data image payloads without leaking in exports', () => {
+    const truncatedSse = entry({
+      seq: 7,
+      responseBody:
+        'data: {"candidates":[{"content":{"parts":[{"inline_data":{"mime_type":"image/png","data":"RAWGOOGLETRUNC",',
+      imageIncluded: true,
+    })
+    const exported = buildTraceExport(snapshot([truncatedSse]))
+    const serialized = JSON.stringify(exported)
+    for (const leaked of ['RAWGOOGLETRUNC', 'data:image/']) {
+      expect(serialized).not.toContain(leaked)
+    }
+    expect(exported.entries[0].responseBody).toContain('<image omitted>')
+    expect(exported.entries[0].imageIncluded).toBe(false)
+  })
+
+  it('keeps non-JSON prose without image markers intact', () => {
+    const plain = entry({
+      requestBody: 'plain request text',
+      responseBody: 'event: message\ndata: {"delta":"hello"}\n\ndata: [DONE]',
+    })
+    const [stripped] = stripTraceImages([plain])
+    expect(stripped.requestBody).toBe('plain request text')
+    expect(stripped.responseBody).toBe(plain.responseBody)
+  })
+
   it('handles JSON-escaped data uri prefixes', () => {
     const escaped = entry({
       requestBody: '{"image":"data:image\\/png;base64,ESCAPED"}',
@@ -186,6 +265,44 @@ describe('stripTraceImages', () => {
     expect(once.requestBody).not.toContain('QUJDREVGRw')
     expect(once.requestBody).not.toContain('BBBB')
     expect(stripTraceImagesFromEntry(once)).toEqual(once)
+  })
+})
+
+describe('applyTraceScreenshotSetting', () => {
+  it('strips snapshot images immediately when screenshots are turned off', () => {
+    const source = {
+      ...snapshot([
+        entry({
+          imageIncluded: true,
+          requestBody: '{"source":{"data":"RAWLOCALIMAGE"}}',
+          responseBody: 'data: {"inline_data":{"data":"RAWLOCALGOOGLE"}}',
+        }),
+      ]),
+      includeScreenshots: true,
+    }
+    const stripped = applyTraceScreenshotSetting(source, false)
+    expect(stripped).not.toBeNull()
+    expect(stripped?.includeScreenshots).toBe(false)
+    expect(stripped?.entries[0].imageIncluded).toBe(false)
+    expect(stripped?.entries[0].requestBody).toContain('<image omitted>')
+    expect(JSON.stringify(stripped)).not.toContain('RAWLOCALIMAGE')
+    expect(JSON.stringify(stripped)).not.toContain('RAWLOCALGOOGLE')
+    expect(source.includeScreenshots).toBe(true)
+    expect(source.entries[0].imageIncluded).toBe(true)
+    expect(JSON.stringify(source)).toContain('RAWLOCALIMAGE')
+    expect(applyTraceScreenshotSetting(stripped, false)).toEqual(stripped)
+  })
+
+  it('keeps the snapshot when screenshots are turned on and handles null', () => {
+    const source = snapshot([
+      entry({
+        imageIncluded: true,
+        requestBody: '{"image":"data:image/png;base64,LOCALON"}',
+      }),
+    ])
+    expect(applyTraceScreenshotSetting(source, true)).toBe(source)
+    expect(applyTraceScreenshotSetting(null, true)).toBeNull()
+    expect(applyTraceScreenshotSetting(null, false)).toBeNull()
   })
 })
 

@@ -13,6 +13,7 @@ import {
 } from '../../../components/ui'
 import { errorMessage, useT } from '../../../i18n'
 import {
+  applyTraceScreenshotSetting,
   buildTraceExport,
   filterTraceEntries,
   formatDuration,
@@ -354,6 +355,9 @@ function TraceViewerLive({
   const [clearBusy, setClearBusy] = useState(false)
   const mountedRef = useRef(true)
   const requestRef = useRef(0)
+  const inFlightRef = useRef(false)
+  const includeScreenshotsRef = useRef(rawLog.includeScreenshots)
+  includeScreenshotsRef.current = rawLog.includeScreenshots
 
   useEffect(() => {
     mountedRef.current = true
@@ -362,19 +366,23 @@ function TraceViewerLive({
     }
   }, [])
 
-  const refresh = useCallback(async (manual = false) => {
-    if (!isTauri()) return
+  const refresh = useCallback(async (manual = false): Promise<boolean> => {
+    if (!isTauri()) return false
     if (manual) setLoading(true)
+    inFlightRef.current = true
     const requestId = ++requestRef.current
     try {
       const next = await devTraceList()
-      if (!mountedRef.current || requestId !== requestRef.current) return
-      setSnapshot(next)
+      if (!mountedRef.current || requestId !== requestRef.current) return false
+      setSnapshot(applyTraceScreenshotSetting(next, includeScreenshotsRef.current))
       setError(null)
+      return true
     } catch (failure) {
-      if (!mountedRef.current || requestId !== requestRef.current) return
+      if (!mountedRef.current || requestId !== requestRef.current) return false
       setError(errorCode(failure, 'config'))
+      return false
     } finally {
+      if (requestId === requestRef.current) inFlightRef.current = false
       if (mountedRef.current && requestId === requestRef.current) setLoading(false)
     }
   }, [])
@@ -382,6 +390,7 @@ function TraceViewerLive({
   useEffect(() => {
     if (!rawLog.enabled) {
       requestRef.current += 1
+      inFlightRef.current = false
       setSnapshot(null)
       setSelectedSeq(null)
       setLoading(true)
@@ -395,6 +404,7 @@ function TraceViewerLive({
     if (!isTauri() || !rawLog.enabled || paused) return
     const id = setInterval(
       () => {
+        if (inFlightRef.current) return
         if (typeof document !== 'undefined' && document.hidden) return
         void refresh(false)
       },
@@ -437,13 +447,16 @@ function TraceViewerLive({
       })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
-      link.href = url
-      link.download = 'cue-trace.json'
-      link.style.display = 'none'
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 0)
+      try {
+        link.href = url
+        link.download = 'cue-trace.json'
+        link.style.display = 'none'
+        document.body.appendChild(link)
+        link.click()
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 0)
+        link.remove()
+      }
       setNotice('exported')
     } catch {
       setError('config')
@@ -458,10 +471,13 @@ function TraceViewerLive({
     try {
       await devTraceClear()
       if (!mountedRef.current) return
+      setSnapshot((current) =>
+        current === null ? current : { ...current, entries: [], totalBytes: 0 },
+      )
       setSelectedSeq(null)
       setConfirmingClear(false)
-      await refresh(false)
-      if (mountedRef.current) setNotice('cleared')
+      const refreshed = await refresh(false)
+      if (mountedRef.current) setNotice(refreshed ? 'cleared' : '')
     } catch (failure) {
       if (mountedRef.current) {
         setConfirmingClear(false)
@@ -492,7 +508,16 @@ function TraceViewerLive({
           setNotice('')
         }
       }}
-      onScreenshotsChange={(includeScreenshots) => setRawLog({ includeScreenshots })}
+      onScreenshotsChange={(includeScreenshots) => {
+        includeScreenshotsRef.current = includeScreenshots
+        setRawLog({ includeScreenshots })
+        setError(null)
+        setNotice('')
+        if (!includeScreenshots) {
+          setSnapshot((current) => applyTraceScreenshotSetting(current, false))
+        }
+        if (rawLog.enabled) void refresh(true)
+      }}
       onPausedChange={setPaused}
       onSearchChange={setSearch}
       onStatusFilterChange={setStatusFilter}
